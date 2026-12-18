@@ -1,0 +1,16 @@
+from app.models.entities import (  # noqa: F401
+    AnalysisJob,
+    AudioResult,
+    AuditLog,
+    EvidenceItem,
+    MediaFile,
+    ModelVersion,
+    RefreshToken,
+    Report,
+    Role,
+    TrustedIdentity,
+    User,
+    VerificationEvent,
+    VerificationSession,
+    VideoResult,
+)

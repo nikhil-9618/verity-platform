@@ -1,0 +1,50 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+certs/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+htmlcov/
+.coverage
+
+# Node
+frontend/node_modules/
+frontend/dist/
+.vite/
+coverage/
+
+# Runtime data and private storage
+backend/storage/
+storage/
+*.db
+*.sqlite3
+logs/
+test-results/
+playwright-report/
+
+# Raw datasets and large generated calibration data (recreated by scripts)
+datasets/raw/
+datasets/dev_calibration/
+datasets/audio/
+datasets/video/
+datasets/manifests/*.jsonl
+
+# Model artifacts larger than the tiny dev checkpoints
+ml/artifacts/production/
+*.onnx.tmp
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

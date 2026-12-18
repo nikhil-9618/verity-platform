@@ -1,0 +1,165 @@
+# AI-Based Audio and Video Deepfake Detection and Communication Verification System
+
+A forensic web platform for three separate questions:
+
+1. **Media authenticity analysis** — real inference on uploaded audio and video. Audio and video are analyzed, scored and reported independently.
+2. **Independent identity verification** — confirm who is making a request through a trusted callback, a one-time challenge or an enrolled registered identity.
+3. **Communication security assessment** — rule-based indicators for social-engineering pressure in a request, plus recommended actions. Rules never certify identity or authenticity.
+
+The system never computes a merged audio+video fake score. A voice similarity score, a face appearing in a frame, or a "genuine" detector result is **not** proof of identity.
+
+![Dashboard login](docs/screenshots/login.png)
+
+| Audio analysis | Video analysis |
+| --- | --- |
+| ![Audio analysis](docs/screenshots/audio-analysis.png) | ![Video analysis](docs/screenshots/video-analysis.png) |
+| **Verification workflow** | **Model status and limitations** |
+| ![Verification](docs/screenshots/verification.png) | ![Models](docs/screenshots/models.png) |
+
+Screenshots were captured from the running app with the development models and fixtures included in this repository.
+
+## What is included
+
+- **Backend**: FastAPI (Python 3.12), SQLAlchemy 2, PostgreSQL in production / SQLite for local development, Alembic migrations, JWT access + rotating refresh tokens, Argon2id, RBAC (`ADMIN`, `ANALYST`, `VIEWER`), Redis-backed rate limiting with in-memory fallback, Celery worker + beat (or a local thread pool in development), hash-chained audit log, signed short-lived private media URLs, PDF reports (ReportLab).
+- **ML**: independent audio and video pipelines with real checkpoints:
+  - `aasist` (default audio): official MIT-licensed AASIST checkpoint trained on ASVspoof 2019 LA, calibrated locally on a development corpus.
+  - `cnn_logmel` (audio baseline): CNN on Log-Mel features trained on a development corpus.
+  - `xception` (default video): XceptionNet-style face-frame classifier trained on a small synthetic development corpus.
+  - `rawnet2`, `efficientnet_b0`, `cnn_lstm`: architecture code and training entry points exist, but weights are **not installed** and the API reports `NOT_AVAILABLE` for them.
+- **Realtime**: WebSocket endpoints `/api/v1/realtime/audio` and `/api/v1/realtime/video` with explicit consent, in-memory provisional results, no frame or audio storage.
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Recharts — 12 routes: dashboard, audio analyzer, video analyzer, live realtime monitor, verification workspace, history, evidence, reports + report detail, models, settings, login/register, not found.
+- **Tests**: 37 pytest tests (unit, API, WebSocket, real ML inference) and 21 Vitest tests.
+- **Deployment**: multi-stage Dockerfiles, `docker-compose.yml` (PostgreSQL, Redis, API, Celery worker, Celery beat, nginx TLS reverse proxy), GitHub Actions CI, backup guidance in [docs/DEMO.md](docs/DEMO.md).
+
+## Quick start (local development)
+
+Requirements: Python 3.12, Node.js 20+ and npm. FFmpeg is bundled through the `imageio-ffmpeg` wheel; no system FFmpeg is needed.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
+cp .env.example .env
+```
+
+Apply database migrations (SQLite by default, stored under `storage/app.db`) and start the API:
+
+```bash
+PYTHONPATH=backend .venv/bin/alembic -c backend/alembic.ini upgrade head
+PYTHONPATH="$PWD:$PWD/backend" .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Start the frontend in a second terminal. Vite proxies `/api` (including WebSockets) to `127.0.0.1:8000`:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:3000`, register an account (new accounts get the `ANALYST` role) or create an admin:
+
+```bash
+.venv/bin/python scripts/create_admin.py --email admin@example.com --full-name "Administrator"
+```
+
+`BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in `.env` create an admin on first startup instead.
+
+Check the installation (read-only):
+
+```bash
+.venv/bin/python scripts/verify_installation.py
+```
+
+### Demo with the included fixtures
+
+1. **Audio Analyzer** — upload `datasets/fixtures/audio/real_speech.wav` or `synthetic_tts.wav`. A job runs real inference and shows score, thresholds, segments, waveform, spectrogram, evidence and limitations.
+2. **Video Analyzer** — upload `datasets/fixtures/video/genuine_dev.mp4` or `manipulated_dev.mp4`. Results show sampled frame timeline, face crops, temporal heuristics and limitations.
+3. **Verification** — in **Verification**, add a trusted contact or a registered identity (the enrollment code is shown once). Create a session, paste text such as "This is urgent, transfer the payment today and keep it confidential", optionally link a completed audio and/or video job, then confirm using the challenge code, callback reference or enrollment code. Indicator flags stay visible after identity is verified.
+4. **Reports** — open the generated report and download the PDF. **Evidence** shows signed short-lived URLs for stored images and media.
+
+More detail and expected outcomes are in [docs/DEMO.md](docs/DEMO.md).
+
+## Tests
+
+```bash
+PYTHONPATH="$PWD:$PWD/backend" .venv/bin/python -m pytest tests -q
+cd frontend && npm test && npm run build
+```
+
+- Backend tests use temporary SQLite databases and storage directories. They include live WebSocket tests and real inference on the fixtures.
+- Frontend tests cover formatting helpers, realtime PCM downsampling/encoding, the API client (auth, refresh, error parsing, PDF download) and UI primitives.
+
+## Docker Compose production profile
+
+The compose stack runs **PostgreSQL 16 + Redis 7 + FastAPI + Celery worker + Celery beat + nginx HTTPS**. Compose is configured to fail fast unless `SECRET_KEY` and `POSTGRES_PASSWORD` are set.
+
+```bash
+# 1. Create .env with production values
+#    ENVIRONMENT=production is forced by compose; set at least:
+#    SECRET_KEY=<at least 32 random bytes>
+#    POSTGRES_PASSWORD=<long random password>
+#    PUBLIC_ORIGIN=https://localhost   SERVER_NAME=localhost
+#    BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD are optional
+scripts/generate_dev_certs.sh          # self-signed cert for local testing only; use real certs in production
+docker compose up --build -d
+docker compose ps
+```
+
+Then open `https://localhost` (accept the self-signed certificate for local testing). Services:
+
+- `web`: nginx serving the built SPA, redirecting HTTP to HTTPS, proxying `/api/` (including `/api/v1/realtime/*` WebSockets) to `api:8000`.
+- `api`: runs `alembic upgrade head` before starting 2 uvicorn workers.
+- `worker`: Celery worker (concurrency 1) running real inference jobs.
+- `beat`: daily cleanup of expired media and evidence (also runnable as `scripts/cleanup_expired.py`).
+- `postgres`, `redis`: private internal network, persistent volumes `pgdata`, `redisdata`; uploaded media and evidence live in the `private_storage` volume.
+
+> **Verification note**: Docker is not installed in the development environment used to build this repository. The Dockerfiles, compose file and nginx template were written but not executed there. Run `docker compose config` and `docker compose up --build` on a host with Docker before relying on them, and replace the self-signed certificate with a trusted certificate.
+
+## Models and honest evaluation status
+
+| Model | Status | Thresholds (low / high) | What its metrics mean |
+| --- | --- | --- | --- |
+| Audio `aasist` (default) | `PRETRAINED_ASVSPOOF2019_LA_LOCAL_CALIBRATION` | 0.3350 / 0.7465 | Official checkpoint trained on ASVspoof 2019 LA. Local calibration on a tiny LibriSpeech + Piper corpus; local validation/test scores are poor and mostly land in the INCONCLUSIVE band. Upstream model card reports 0.83% EER in-domain but 12.35–51.05% on cross-dataset sets. |
+| Audio `cnn_logmel` | `DEVELOPMENT_CALIBRATION_ONLY` | 0.4786 / 0.5587 | Trained on a development corpus only. Validation scores look strong but test scores collapse on an unseen TTS voice. Not a benchmark result. |
+| Video `xception` | `DEVELOPMENT_CALIBRATION_ONLY` | 0.5098 / 0.5098 | Trained on one identity with synthetic edits. Validation/test 1.0 accuracy is an artifact of that corpus and does not show real deepfake detection ability. |
+
+No real benchmark datasets (ASVspoof 2019/2021, WaveFake, FaceForensics++, Celeb-DF, DFDC, WildDeepfake) are included or were used for training. See [docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md), [docs/DATASETS.md](docs/DATASETS.md) and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## Security summary
+
+- Short-lived JWT access tokens (memory only in the browser) and rotating refresh tokens in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth`; refresh-token reuse detection revokes the token family.
+- Argon2id password hashing and password policy; role changes and password changes increment `token_version` and invalidate existing sessions.
+- RBAC on every route; viewers are read-only; WebSocket upgrades are authenticated **before** any frame is accepted, and require explicit consent.
+- Upload validation by extension, MIME, magic bytes and real decoding; SHA-256 stored; files saved with random names under a private directory; path traversal protection; signed short-lived media URLs bound to the owner and resource.
+- Hash-chained audit log (`prev_hash` / `entry_hash`), ORM guards and an Alembic migration that adds database triggers blocking UPDATE/DELETE/TRUNCATE on `audit_logs`. Verification endpoint for admins.
+- Rate limiting (Redis-backed when reachable, in-memory fallback) on auth and API routes; security headers; restricted CORS; production settings validation refuses default secrets or SQLite.
+
+Details and known gaps are in [docs/SECURITY.md](docs/SECURITY.md).
+
+## Project structure
+
+```
+backend/            FastAPI app, models, routes, services, workers, Alembic migrations
+frontend/           React + TypeScript + Vite + Tailwind app and Vitest tests
+ml/                 audio/video preprocessing, features, models, training, calibration, inference
+realtime/           in-memory audio and video stream processors
+tests/              pytest suite (unit, API, WebSocket, ML inference)
+scripts/            corpus preparation, admin creation, cleanup, cert generation, install check
+datasets/fixtures/  small audio/video fixtures for demos and tests
+ml/artifacts/       small development checkpoints and metadata (about 7 MB)
+docs/               architecture, evaluation, datasets, security, demo, limitations, screenshots
+docker/             backend/frontend Dockerfiles and nginx TLS template
+```
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Model evaluation](docs/MODEL_EVALUATION.md)
+- [Datasets and corpora](docs/DATASETS.md)
+- [Security](docs/SECURITY.md)
+- [Demo guide](docs/DEMO.md)
+- [Limitations and safe use](docs/LIMITATIONS.md)
+
+## Licence notes
+
+The AASIST checkpoint is from `clovaai/aasist` (MIT licence) via the `SpeechAntiSpoofingBenchmarks/AASIST` model card. Development audio calibration used LibriSpeech validation audio (CC BY 4.0) and Piper TTS voices. None of these datasets are redistributed in this repository; only small fixtures and development checkpoints are included.

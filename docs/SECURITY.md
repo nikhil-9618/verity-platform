@@ -1,0 +1,73 @@
+# Security
+
+## Authentication and sessions
+
+- Passwords are hashed with Argon2id (`time_cost=3`, `memory_cost=65536 KiB`, `parallelism=4`, 32-byte hash, 16-byte salt). The policy requires at least 12 characters with upper case, lower case and a digit.
+- Login returns a short-lived JWT access token (15 minutes by default). The browser keeps it in memory only.
+- The refresh token is stored in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth` (and `Secure` in production). Refresh tokens are tracked in `refresh_tokens` by `jti`.
+- Refresh rotates the token. Reusing an already rotated/revoked refresh token is rejected and the token family is revoked.
+- Logout revokes the refresh token. Password changes and role changes increment `users.token_version`, so existing access and refresh tokens stop working.
+- Emails are normalized (trim + lower case). Duplicate registration returns 409.
+- Failed login returns a generic 401. No password hashes or refresh token values are returned in API payloads.
+
+## Authorization
+
+- Roles: `ADMIN` (user management, audit verification), `ANALYST` (upload, analysis, verification workflows, realtime), `VIEWER` (read-only access to own records).
+- Every media, job, evidence, report, identity and verification route checks ownership (`owner_id`) and returns 404 for records of other users.
+- Role checks are enforced on the server from the current database role, not just from the token claim.
+- Admin actions and role changes are audited.
+
+## Upload and storage security
+
+- Upload validation: allowed extensions (audio/video), declared MIME check, magic byte checks, size limit (50 MB default), and real metadata decoding (soundfile/ffmpeg or OpenCV). Empty or undecodable files are rejected.
+- Stored names are random UUIDs with validated extensions; original names are kept only as metadata.
+- SHA-256 of every stored file is recorded.
+- All paths are resolved under the private `STORAGE_ROOT`; any path that escapes it raises `StorageError`. Job references used in evidence paths are restricted to alphanumeric characters and hyphens.
+- Files are private. The API serves media/images/evidence only through short-lived (300 s default) signed tokens bound to the resource type and ID. The route also requires a valid access token and ownership check. Tampered or expired tokens return 401.
+- Evidence artifacts are JPEG/PNG renderings (spectrograms, face crops, timelines), not executable content. Responses set `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- Media and evidence can be deleted by the owner (`DELETE /api/v1/media/{id}`) or automatically after the retention period by the cleanup task (default 30 days, `MEDIA_RETENTION_DAYS`). Cleanup records `media.deleted_retention` audit entries and removes both media files and evidence directories.
+
+## Realtime WebSocket security
+
+- A connection starts unauthenticated and receives no inference until it sends a `start` message containing an access token, `consent: true` and the correct mode.
+- Missing consent → close 4403 `CONSENT_REQUIRED`; bad/expired token → 4401; read-only role → 4403 `FORBIDDEN_ROLE`; wrong mode → 4400 `MODE_MISMATCH`; anything else before `start` → 4400 `BAD_HANDSHAKE`.
+- Live audio chunks and video frames are processed in memory only. They are not written to disk or the database, and error messages never echo frame data.
+- Queue length (`WS_MAX_QUEUE`), idle timeout, message count and message byte limits bound resource use. Oversized or invalid base64 payloads are rejected.
+- Live results are labelled provisional; they never create stored reports.
+
+## Audit log integrity
+
+- Every security-relevant action appends an entry to `audit_logs` with `prev_hash`, SHA-256 `entry_hash` over canonical JSON details, actor, action, resource, IP and user agent. A global lock and a PostgreSQL advisory transaction lock serialize appends.
+- Timestamps are canonicalized to UTC so hashing is stable across SQLite (naive) and PostgreSQL (aware timestamps).
+- ORM `before_update` / `before_delete` listeners block mutation through SQLAlchemy.
+- Alembic migration `0002_audit_immutability` adds database triggers:
+  - PostgreSQL: a trigger rejects UPDATE/DELETE on `audit_logs`; another rejects TRUNCATE.
+  - SQLite: triggers reject UPDATE and DELETE.
+- `GET /api/v1/admin/audit/verify` recomputes the chain and reports the first invalid entry ID. The Settings page exposes this check for admins.
+- Limitation: direct filesystem or superuser access to the database can drop triggers; the hash chain still makes silent edits detectable unless the whole chain is rewritten. External append-only storage is recommended for high-assurance deployments.
+
+## Rate limits and headers
+
+- Rate limiting uses Redis (`INCR` + expiry per window) when reachable and falls back to an in-memory limiter. Defaults: 240 API requests/min and 20 auth requests/min per client IP. Exceeding a limit returns 429 with `Retry-After`.
+- Authenticated requests also have per-user limits on security-sensitive endpoints (`enforce_rate_limit` in routes).
+- Behind a reverse proxy, `client_ip` uses the socket peer address (`request.client.host`). If the API is exposed directly, configure trusted proxies / forwarded headers consistently before relying on IP limits.
+- Responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cache-Control: no-store` on API responses and HSTS in production. Nginx adds TLS 1.2/1.3, HSTS and a restrictive Content-Security-Policy in front of the SPA and API.
+- CORS origins are an explicit allowlist (`CORS_ORIGINS`); development defaults include local Vite/LAN origins.
+
+## Production configuration checks
+
+When `ENVIRONMENT=production`, startup refuses:
+- a missing, short or placeholder `SECRET_KEY`,
+- a SQLite `DATABASE_URL`.
+
+Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, PostgreSQL, Redis, Celery and sets `AUTO_CREATE_TABLES=false` (migrations run via `alembic upgrade head`). `SECRET_KEY` and `POSTGRES_PASSWORD` are required Compose substitutions and must be set in `.env`.
+
+## Known gaps and hardening recommendations
+
+- Docker Compose was not executed in the development environment (Docker unavailable). Validate `docker compose config` and a full start on a Docker host.
+- TLS certificates in the demo are self-signed. Use a trusted certificate and keep `certs/server.key` secret.
+- Redis has no password in the default Compose network. It is not published to the host, but add `requirepass`/ACL and TLS for multi-host deployments.
+- Local storage is a filesystem volume. For horizontal scaling or object storage, replace `StorageService` with an S3-compatible driver while keeping the signed-token flow.
+- Rate limit failures fall back to in-memory limiting per process. That is acceptable for local use; in multi-worker production, alert on Redis health.
+- No email delivery, MFA or SSO is implemented. Trusted identity confirmation uses one-time codes and callback attestations entered by the operator; it proves control of the enrolled secret/channel only to the extent that the channel and operator are trustworthy.
+- PDF reports contain snapshots and disclaimers; verify the generated PDF text against the on-screen report after any template change.
