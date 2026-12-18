@@ -331,6 +331,23 @@ function ReportDetail({ reportId }: { reportId: string }) {
                 )}
               </div>
             </div>
+            {Array.isArray(verification.events) && verification.events.length > 0 && (
+              <div>
+                <p className="kicker mb-2">Verification event log</p>
+                <ul className="space-y-2">
+                  {[...verification.events].reverse().map((event: any, index: number) => (
+                    <li key={event.id ?? `${event.event_type}-${index}`} className="panel-soft p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[11px] text-cyan-200">{event.event_type}</span>
+                        {event.outcome && <Badge value={String(event.outcome)} dot={false} />}
+                        <span className="ml-auto font-mono text-[10px] text-slate-600">{formatDateTime(event.created_at)}</span>
+                      </div>
+                      {event.detail && <p className="mt-1 text-xs leading-relaxed text-slate-400">{event.detail}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </Card>
       )}

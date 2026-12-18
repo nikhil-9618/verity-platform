@@ -516,7 +516,7 @@ export function RealtimeWorkspace() {
                   <div className="rounded-xl border border-slate-800 bg-ink-950/40 p-3.5 text-xs leading-relaxed text-slate-400">
                     <span className="font-medium text-slate-200">Rolling window: </span>
                     {latest.stream?.sufficient_evidence
-                      ? `Stream label ${latest.stream.classification} from ${latest.stream.face_frames_in_window} face frames in the last ${latest.stream.window_size}.`
+                      ? `Stream label ${latest.stream.classification} from ${latest.stream.face_frames_in_window} face ${latest.stream.face_frames_in_window === 1 ? 'frame' : 'frames'} in the last ${latest.stream.window_size}.`
                       : `Collecting face-frame evidence (${latest.stream?.face_frames_in_window ?? 0} of ${latest.stream?.min_face_frames ?? 5}). Until then the stream label stays INCONCLUSIVE.`}
                     {latest.stream?.temporal_alert && (
                       <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-100">{latest.stream.temporal_note}</p>
@@ -603,7 +603,7 @@ export function RealtimeWorkspace() {
                       <td className="whitespace-nowrap text-xs text-slate-400">
                         {mode === 'audio'
                           ? '1 window'
-                          : `${event.stream?.face_frames_in_window ?? 0} face frames${event.face_detected ? '' : ' · no face'}`}
+                          : `${event.stream?.face_frames_in_window ?? 0} face ${event.stream?.face_frames_in_window === 1 ? 'frame' : 'frames'}${event.face_detected ? '' : ' · no face'}`}
                       </td>
                       <td className="whitespace-nowrap font-mono text-xs text-slate-400">{event.latency_ms != null ? `${Number(event.latency_ms).toFixed(0)} ms` : '—'}</td>
                     </tr>

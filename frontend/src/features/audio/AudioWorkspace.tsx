@@ -59,7 +59,7 @@ function ModelStatusNote({ result }: { result: NonNullable<AnalysisJobDetail['au
     >
       <p>{result.model_status && result.model_status.includes('PRETRAINED') ? 'This checkpoint was pretrained on ASVspoof 2019 LA and calibrated on a small local development corpus. Cross-dataset performance is much weaker than in-domain benchmarks.' : 'This model was trained and calibrated on a small development corpus. It is not validated for operational decisions.'}</p>
       <p className="mt-1">
-        Dataset: {result.dataset ?? 'not recorded'}. {result.dataset_kind ? `(${result.dataset_kind.replace(/_/g, ' ')})` : ''}
+        Dataset: {result.dataset ? (result.dataset.endsWith('.') ? result.dataset : `${result.dataset}.`) : 'not recorded.'} {result.dataset_kind ? `(${result.dataset_kind.replace(/_/g, ' ')})` : ''}
       </p>
     </Alert>
   );
