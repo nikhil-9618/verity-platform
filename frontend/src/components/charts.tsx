@@ -15,19 +15,19 @@ import {
 } from 'recharts';
 import { formatScore } from '../utils/format';
 
-const AXIS = { stroke: '#64748B', fontSize: 10, fontFamily: 'ui-monospace, monospace' } as const;
-const GRID = 'rgba(148,163,184,0.10)';
+const AXIS = { stroke: '#6b7280', fontSize: 11, fontFamily: 'Inter, system-ui, sans-serif' } as const;
+const GRID = '#e5e7eb';
 const TOOLTIP_STYLE = {
-  background: '#0A101D',
-  border: '1px solid #1E293B',
-  borderRadius: 10,
+  background: '#ffffff',
+  border: '1px solid #e5e7eb',
+  borderRadius: 6,
   fontSize: 12,
-  color: '#E2E8F0',
+  color: '#1f2937',
 } as const;
 
 function ChartEmpty({ label }: { label: string }) {
   return (
-    <div className="flex h-[220px] items-center justify-center rounded-xl border border-dashed border-slate-800 text-xs text-slate-500">
+    <div className="flex h-[220px] items-center justify-center rounded-lg border border-dashed border-slate-800 text-xs text-slate-500">
       {label}
     </div>
   );
@@ -60,8 +60,8 @@ export function WaveformChart({
             labelFormatter={(v: any) => `t = ${Number(v).toFixed(2)} s`}
             formatter={(value: any, name: any) => [Number(value).toFixed(4), name === 'max' ? 'Peak +' : 'Peak −']}
           />
-          <Area type="monotone" dataKey="max" stroke="#22D3EE" strokeWidth={1.2} fill="#22D3EE" fillOpacity={0.16} isAnimationActive={false} />
-          <Area type="monotone" dataKey="min" stroke="#2DD4BF" strokeWidth={1.2} fill="#2DD4BF" fillOpacity={0.10} isAnimationActive={false} />
+          <Area type="monotone" dataKey="max" stroke="#2563eb" strokeWidth={1.2} fill="#2563eb" fillOpacity={0.12} isAnimationActive={false} />
+          <Area type="monotone" dataKey="min" stroke="#0d9488" strokeWidth={1.2} fill="#0d9488" fillOpacity={0.08} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>
@@ -69,10 +69,10 @@ export function WaveformChart({
 }
 
 const FRAME_COLORS: Record<string, string> = {
-  SUSPICIOUS: '#FB7185',
-  INCONCLUSIVE: '#FBBF24',
-  GENUINE: '#2DD4BF',
-  ERROR: '#64748B',
+  SUSPICIOUS: '#e11d48',
+  INCONCLUSIVE: '#d97706',
+  GENUINE: '#059669',
+  ERROR: '#6b7280',
 };
 
 export function FrameTimelineChart({
@@ -108,14 +108,14 @@ export function FrameTimelineChart({
             ]}
           />
           {typeof thresholdHigh === 'number' && (
-            <ReferenceLine y={thresholdHigh} stroke="#FB7185" strokeDasharray="4 4" label={{ value: 'high', position: 'insideTopRight', fill: '#FB7185', fontSize: 10 }} />
+            <ReferenceLine y={thresholdHigh} stroke="#e11d48" strokeDasharray="4 4" label={{ value: 'high', position: 'insideTopRight', fill: '#e11d48', fontSize: 10 }} />
           )}
           {typeof thresholdLow === 'number' && thresholdLow !== thresholdHigh && (
-            <ReferenceLine y={thresholdLow} stroke="#FBBF24" strokeDasharray="4 4" label={{ value: 'low', position: 'insideBottomRight', fill: '#FBBF24', fontSize: 10 }} />
+            <ReferenceLine y={thresholdLow} stroke="#d97706" strokeDasharray="4 4" label={{ value: 'low', position: 'insideBottomRight', fill: '#d97706', fontSize: 10 }} />
           )}
           <Bar dataKey="score" radius={[3, 3, 0, 0]} isAnimationActive={false}>
             {data.map((entry, index) => (
-              <Cell key={`cell-${index}`} fill={FRAME_COLORS[entry.classification] ?? '#64748B'} />
+              <Cell key={`cell-${index}`} fill={FRAME_COLORS[entry.classification] ?? '#6b7280'} />
             ))}
           </Bar>
         </BarChart>
@@ -126,7 +126,7 @@ export function FrameTimelineChart({
 
 export function RocChart({
   roc,
-  color = '#22D3EE',
+  color = '#2563eb',
 }: {
   roc?: { fpr?: number[]; tpr?: number[] } | null;
   color?: string;
@@ -142,10 +142,10 @@ export function RocChart({
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 12, left: -14, bottom: 4 }}>
           <CartesianGrid stroke={GRID} />
-          <XAxis dataKey="fpr" type="number" domain={[0, 1]} tick={AXIS} tickFormatter={(v: number) => Number(v).toFixed(1)} label={{ value: 'FPR', position: 'insideBottomRight', offset: -2, fill: '#64748B', fontSize: 10 }} />
+          <XAxis dataKey="fpr" type="number" domain={[0, 1]} tick={AXIS} tickFormatter={(v: number) => Number(v).toFixed(1)} label={{ value: 'FPR', position: 'insideBottomRight', offset: -2, fill: '#6b7280', fontSize: 11 }} />
           <YAxis domain={[0, 1]} tick={AXIS} tickFormatter={(v: number) => Number(v).toFixed(1)} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value: any, name: any) => [Number(value).toFixed(3), name === 'tpr' ? 'TPR' : 'Chance']} labelFormatter={(v: any) => `FPR ${Number(v).toFixed(3)}`} />
-          <Line type="monotone" dataKey="chance" stroke="#475569" strokeDasharray="4 4" dot={false} strokeWidth={1} isAnimationActive={false} />
+          <Line type="monotone" dataKey="chance" stroke="#9ca3af" strokeDasharray="4 4" dot={false} strokeWidth={1} isAnimationActive={false} />
           <Line type="monotone" dataKey="tpr" stroke={color} strokeWidth={2} dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>

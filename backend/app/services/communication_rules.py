@@ -232,7 +232,6 @@ def recommended_actions(
     video_classification: str | None,
 ) -> list[str]:
     """Derive ordered security actions from separate, explainable findings."""
-    text_l = (request_text or "").lower()
     assessment = assess_request(request_text)
     context = assessment["context"]
     payment_request = bool(context.get("payment_request")) or "URGENT_PAYMENT" in indicators or "NEW_PAYMENT_DETAILS" in indicators

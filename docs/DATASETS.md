@@ -14,7 +14,23 @@ The following datasets are required for meaningful benchmark evaluation. They we
 | DFDC | Video | Not installed. Large dataset with access terms. |
 | WildDeepfake | Video | Not installed. Access and licensing terms apply. |
 
-The API exposes these availability notes from `ml/shared/model_registry/registry.py` (`GET /api/v1/models` → `datasets`), and the Models page lists them. No model card or report in this repository claims accuracy on these datasets.
+The API exposes these availability notes from `ml/shared/model_registry/registry.py` (`GET /api/v1/models` → `datasets`), and the Models page lists them. No model card or report in this repository claims accuracy on these datasets. See [TRAINING_REPORT.md](TRAINING_REPORT.md) for the latest development fallback training run and the exact missing-dependency status.
+
+## Reproducible preparation and evaluation path
+
+The repository includes manifest adapters for ASVspoof 2019 LA, ASVspoof 2021 LA/DF, WaveFake, FaceForensics++, Celeb-DF v2 and DFDC, plus a validation-only calibration and evaluation runner. They work on a locally licensed copy of each dataset and never download or redistribute raw data. **No benchmark run or benchmark metric exists yet in this workspace.** See [BENCHMARK_PROTOCOL.md](BENCHMARK_PROTOCOL.md) for the expected folder layouts, split policies, leakage rules and commands:
+
+```bash
+.venv/bin/python -m ml.shared.datasets.prepare asvspoof2019-la --raw-root /data/ASVspoof2019 --out datasets/manifests/asvspoof2019_la.jsonl
+.venv/bin/python -m ml.shared.datasets.prepare wavefake --raw-root /data/WaveFake --out datasets/manifests/wavefake.jsonl
+.venv/bin/python -m ml.shared.datasets.prepare ffpp --raw-root /data/FaceForensics++ --out datasets/manifests/ffpp.jsonl
+.venv/bin/python -m ml.shared.datasets.prepare celebdff --raw-root /data/Celeb-DF-v2 --out datasets/manifests/celebdff.jsonl
+.venv/bin/python -m ml.shared.datasets.prepare dfdc --raw-root /data/DFDC --metadata /data/DFDC/metadata.json --out datasets/manifests/dfdc.jsonl
+```
+
+Each adapter writes `<manifest>.meta.json` with split counts, leakage audit and input protocol hashes. Video adapters extract aligned face crops with the deployment face detector. All manifests are checked for identity/video split leakage before they are written and again before evaluation.
+
+ASVspoof 2021 is evaluation-only. Prepare it with `asvspoof2021 --track la|df --keys-file .../trial_metadata.txt` and evaluate it with the frozen calibration record from the ASVspoof 2019 validation split; never calibrate on its test data.
 
 ## Development calibration corpora (not committed)
 
@@ -49,7 +65,7 @@ These fixtures were also used when capturing the screenshots in `docs/screenshot
 
 ## What is not committed
 
-- Raw or prepared benchmark datasets.
+- Raw or prepared benchmark datasets, manifests (`datasets/manifests/` is ignored) and extracted face crops.
 - `datasets/dev_calibration/`.
 - Large production checkpoints under `ml/artifacts/production/`.
 - Secrets, `.env`, certificates (`certs/`), local databases and private uploads (`storage/`, `backend/storage/`).

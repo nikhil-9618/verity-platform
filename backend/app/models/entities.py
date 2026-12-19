@@ -5,8 +5,6 @@ job. No table stores a combined audio+video fake score.
 """
 from __future__ import annotations
 
-from datetime import datetime
-
 from sqlalchemy import (
     JSON,
     Boolean,

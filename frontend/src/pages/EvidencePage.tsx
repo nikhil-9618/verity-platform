@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Eye, FileSearch, RefreshCw, X } from 'lucide-react';
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, LoadingPanel, PageHeader } from '../components/ui';
+import { Eye, FileSearch, RefreshCw, X } from 'lucide-react';
+import { Alert, Badge, Button, EmptyState, LoadingPanel, PageHeader } from '../components/ui';
 import { api, errorMessage } from '../services/api';
 import type { EvidenceItem } from '../types';
 import { formatDateTime, formatScore, formatSeconds, prettyLabel } from '../utils/format';
@@ -19,6 +19,15 @@ function numericJobId(jobId?: string | null): string | null {
   if (!jobId) return null;
   const match = jobId.match(/(\d+)$/);
   return match ? String(Number(match[1])) : null;
+}
+
+function evidenceTime(item: EvidenceItem): string {
+  if (item.start_seconds != null && item.end_seconds != null) {
+    return `${formatSeconds(item.start_seconds)}–${formatSeconds(item.end_seconds)}`;
+  }
+  if (item.frame_index != null) return `frame ${item.frame_index}`;
+  if (item.start_seconds != null) return formatSeconds(item.start_seconds);
+  return '—';
 }
 
 export function EvidencePage() {
@@ -63,15 +72,13 @@ export function EvidencePage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [preview]);
 
-  const artifactCount = items.filter((item) => item.has_artifact).length;
-  const imageCount = items.filter((item) => item.artifact_url).length;
+  const hasFilters = Boolean(jobFilter || mediaType || type);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         kicker="Records"
         title="Evidence explorer"
-        description="Review saved evidence items and private artifacts from your analyses. Artifact links are short-lived signed URLs; refresh the page or use Refresh links to renew them."
         actions={
           <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => void load()} loading={loading}>
             Refresh
@@ -79,52 +86,42 @@ export function EvidencePage() {
         }
       />
 
-      {jobFilter && (
-        <Alert tone="info" title={`Filtered to analysis job #${jobFilter}`} actions={<Button size="sm" variant="secondary" onClick={() => setSearchParams({})}>Show all evidence</Button>}>
-          Showing evidence attached only to this job. Clear the filter to see evidence from every analysis in your account.
-        </Alert>
-      )}
-
-      <Card>
-        <CardHeader
-          kicker="Evidence register"
-          title={`${items.length} item${items.length === 1 ? '' : 's'}`}
-          icon={FileSearch}
-          description={`${artifactCount} stored artifact${artifactCount === 1 ? '' : 's'} · ${imageCount} previewable image${imageCount === 1 ? '' : 's'}. Evidence metadata stays available after signed image links expire.`}
-        />
-        <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Pipeline" htmlFor="evidence-media">
-            <select id="evidence-media" className="select" value={mediaType} onChange={(event) => setMediaType(event.target.value)}>
-              <option value="">All pipelines</option>
-              <option value="AUDIO">Audio</option>
-              <option value="VIDEO">Video</option>
-            </select>
-          </Field>
-          <Field label="Evidence type" htmlFor="evidence-type">
-            <select id="evidence-type" className="select" value={type} onChange={(event) => setType(event.target.value)}>
-              <option value="">All evidence types</option>
-              {EVIDENCE_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {prettyLabel(t)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="flex items-end">
-            <Button
-              variant="ghost"
-              className="w-full sm:w-auto"
-              disabled={!mediaType && !type}
-              onClick={() => {
-                setMediaType('');
-                setType('');
-              }}
-            >
-              Clear type filters
-            </Button>
-          </div>
+      <div className="flex flex-wrap items-end gap-3 border-y border-slate-800 py-2">
+        <div>
+          <label htmlFor="evidence-media" className="field-label">Pipeline</label>
+          <select id="evidence-media" className="select w-36" value={mediaType} onChange={(event) => setMediaType(event.target.value)}>
+            <option value="">All pipelines</option>
+            <option value="AUDIO">Audio</option>
+            <option value="VIDEO">Video</option>
+          </select>
         </div>
-      </Card>
+        <div>
+          <label htmlFor="evidence-type" className="field-label">Evidence type</label>
+          <select id="evidence-type" className="select w-52" value={type} onChange={(event) => setType(event.target.value)}>
+            <option value="">All evidence types</option>
+            {EVIDENCE_TYPES.map((t) => (
+              <option key={t} value={t}>{prettyLabel(t)}</option>
+            ))}
+          </select>
+        </div>
+        {hasFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setMediaType('');
+              setType('');
+              if (jobFilter) setSearchParams({});
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+        <span className="ml-auto font-mono text-xs text-slate-500">
+          {items.length} item{items.length === 1 ? '' : 's'}
+          {jobFilter ? ` · job #${jobFilter}` : ''}
+        </span>
+      </div>
 
       {error && (
         <Alert tone="danger" title="Could not load evidence">
@@ -136,114 +133,118 @@ export function EvidencePage() {
         <LoadingPanel label="Loading evidence items…" />
       ) : items.length === 0 ? (
         <EmptyState
-          icon={FileSearch}
           title="No evidence items found"
-          description={
-            jobFilter || mediaType || type
-              ? 'No evidence matches the active filters. Clear the filters or run an analysis to generate evidence.'
-              : 'Evidence appears after an audio or video analysis completes. Each item records what was found, where it occurred, and how the model scored it.'
-          }
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button size="sm" onClick={() => navigate('/audio')}>
-                Analyze audio
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => navigate('/video')}>
-                Analyze video
-              </Button>
-            </div>
-          }
+          description={hasFilters ? 'No evidence matches these filters.' : 'Evidence appears after an analysis completes.'}
         />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((item) => {
-            const jobNum = numericJobId(item.job_id);
-            const metadata = item.metadata || {};
-            const metaEntries = Object.entries(metadata)
-              .filter(([, value]) => value !== null && value !== undefined && typeof value !== 'object')
-              .slice(0, 4);
-            return (
-              <Card key={item.id} className="flex flex-col overflow-hidden">
-                {item.artifact_url ? (
-                  <button
-                    type="button"
-                    onClick={() => setPreview({ url: item.artifact_url as string, alt: `${prettyLabel(item.type)} artifact for ${item.job_id ?? 'job'}` })}
-                    className="group relative block aspect-video w-full overflow-hidden border-b border-slate-800 bg-ink-950"
-                    aria-label="Open evidence image preview"
-                  >
-                    <img
-                      src={item.artifact_url}
-                      alt={`${prettyLabel(item.type)} artifact for ${item.job_id ?? 'analysis'}`}
-                      className="h-full w-full object-contain transition group-hover:scale-[1.02]"
-                    />
-                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md border border-slate-700 bg-ink-950/85 px-2 py-1 font-mono text-[10px] text-slate-200">
-                      <Eye className="h-3 w-3" aria-hidden /> Preview
-                    </span>
-                  </button>
-                ) : (
-                  <div className="flex aspect-[16/6] items-center justify-center border-b border-slate-800 bg-ink-950/40 text-slate-600">
-                    <FileSearch className="h-7 w-7" aria-hidden />
-                  </div>
-                )}
-                <div className="flex flex-1 flex-col p-4">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge value={item.type} tone={item.type === 'TEMPORAL_INCONSISTENCY' ? 'REVIEW' : 'CYAN'} dot={false} />
-                    {item.label && <Badge value={item.label} tone={item.label === 'VISUALIZATION' ? 'NEUTRAL' : undefined} dot={false} />}
-                    <Badge value={item.media_type} tone={item.media_type === 'AUDIO' ? 'CYAN' : 'VIOLET'} />
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-400">
-                    {item.job_id && <span className="text-cyan-200">{item.job_id}</span>}
-                    {item.start_seconds != null && <span>t = {formatSeconds(item.start_seconds)}</span>}
-                    {item.frame_index != null && <span>frame {item.frame_index}</span>}
-                    {item.score != null && <span className="text-slate-200">score {formatScore(item.score)}</span>}
-                  </div>
-                  <p className="mt-2 flex-1 text-xs leading-relaxed text-slate-400">{item.description ?? 'No description recorded.'}</p>
-                  {metaEntries.length > 0 && (
-                    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-slate-800 bg-ink-950/40 px-3 py-2">
-                      {metaEntries.map(([key, value]) => (
-                        <div key={key} className="min-w-0">
-                          <dt className="font-mono text-[9px] uppercase tracking-wider text-slate-600">{key}</dt>
-                          <dd className="truncate font-mono text-[10px] text-slate-300" title={String(value)}>
-                            {String(value)}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-3">
-                    <span className="font-mono text-[10px] text-slate-600">{formatDateTime(item.created_at)}</span>
-                    {jobNum && (
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/${item.media_type.toLowerCase()}?job=${jobNum}`)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-300 hover:text-cyan-200"
-                      >
-                        Open analysis <ArrowRight className="h-3 w-3" aria-hidden />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
+        <div className="overflow-x-auto border border-slate-800">
+          <table className="data-table min-w-[980px]">
+            <thead>
+              <tr>
+                <th className="w-14">Preview</th>
+                <th>Type</th>
+                <th>Source</th>
+                <th>Media</th>
+                <th>Timestamp</th>
+                <th>Score</th>
+                <th>Classification</th>
+                <th>Recorded</th>
+                <th className="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => {
+                const jobNum = numericJobId(item.job_id);
+                return (
+                  <tr key={item.id}>
+                    <td>
+                      {item.artifact_url ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreview({ url: item.artifact_url as string, alt: `${prettyLabel(item.type)} artifact for ${item.job_id ?? 'job'}` })}
+                          className="block h-9 w-12 overflow-hidden border border-slate-700 bg-ink-950"
+                          aria-label="Open evidence image preview"
+                        >
+                          <img src={item.artifact_url} alt="" className="h-full w-full object-cover" />
+                        </button>
+                      ) : (
+                        <span className="flex h-9 w-12 items-center justify-center border border-slate-800 bg-ink-950 text-slate-600">
+                          <FileSearch className="h-3.5 w-3.5" aria-hidden />
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge value={item.type} tone={item.type === 'TEMPORAL_INCONSISTENCY' ? 'REVIEW' : 'NEUTRAL'} dot={false} />
+                        {item.label && (
+                          <Badge
+                            value={item.label}
+                            tone={/suspicious|high|manipulat/i.test(item.label) ? 'SUSPICIOUS' : 'NEUTRAL'}
+                            dot={false}
+                          />
+                        )}
+                      </div>
+                      {item.description && (
+                        <p className="mt-1 max-w-[280px] text-[11px] leading-snug text-slate-500">{item.description}</p>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap font-mono text-xs">
+                      {jobNum ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/${item.media_type.toLowerCase()}?job=${jobNum}`)}
+                          className="text-cyan-300 hover:text-cyan-200"
+                        >
+                          {item.job_id}
+                        </button>
+                      ) : '—'}
+                    </td>
+                    <td>{item.media_type}</td>
+                    <td className="whitespace-nowrap font-mono text-xs text-slate-400">{evidenceTime(item)}</td>
+                    <td className="whitespace-nowrap font-mono text-xs">{formatScore(item.score)}</td>
+                    <td>
+                      {item.metadata?.classification ? (
+                        <Badge value={String(item.metadata.classification)} />
+                      ) : (
+                        <span className="text-xs text-slate-600">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap font-mono text-[11px] text-slate-500">{formatDateTime(item.created_at)}</td>
+                    <td className="whitespace-nowrap text-right">
+                      {item.artifact_url && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={Eye}
+                          onClick={() => setPreview({ url: item.artifact_url as string, alt: `${prettyLabel(item.type)} artifact for ${item.job_id ?? 'job'}` })}
+                        >
+                          Preview
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
       {preview && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Evidence image preview">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4" role="dialog" aria-modal="true" aria-label="Evidence image preview">
           <button type="button" aria-label="Close preview" className="absolute inset-0 cursor-default" onClick={() => setPreview(null)} />
-          <div className="relative z-10 w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-700 bg-ink-900 shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
-              <p className="text-sm font-medium text-slate-100">{preview.alt}</p>
-              <button type="button" onClick={() => setPreview(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="Close preview">
+          <div className="relative z-10 w-full max-w-4xl overflow-hidden rounded border border-slate-700 bg-ink-900">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-3 py-2">
+              <p className="text-xs font-medium text-slate-100">{preview.alt}</p>
+              <button type="button" onClick={() => setPreview(null)} className="rounded-sm p-1 text-slate-400 hover:bg-ink-800 hover:text-white" aria-label="Close preview">
                 <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
             <div className="max-h-[78vh] overflow-auto bg-ink-950 p-3">
-              <img src={preview.url} alt={preview.alt} className="mx-auto max-h-[74vh] w-auto rounded-lg object-contain" />
+              <img src={preview.url} alt={preview.alt} className="mx-auto max-h-[74vh] w-auto object-contain" />
             </div>
-            <p className="border-t border-slate-800 px-4 py-2 text-[11px] text-slate-500">
-              Raw stored evidence artifact. Visualizations and montages are review aids, not proof of manipulation.
+            <p className="border-t border-slate-800 px-3 py-2 text-[11px] text-slate-500">
+              Raw stored evidence artifact. Visualizations are review aids, not proof of manipulation.
             </p>
           </div>
         </div>

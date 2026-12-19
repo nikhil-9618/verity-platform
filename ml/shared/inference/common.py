@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 LABELS = ("GENUINE", "SUSPICIOUS", "INCONCLUSIVE", "ERROR")
-ALERT_LABELS = ("PROVISIONAL",)
 
 AUDIO_LIMITATIONS = [
     "Modern synthetic speech can be acoustically convincing. A low score does not prove that audio is genuine.",

@@ -133,7 +133,7 @@ function AudioResultView({
             <div className="mt-5 flex items-end gap-4">
               <div>
                 <p className="kicker">Decision score</p>
-                <p className="mt-1 font-mono text-4xl font-semibold tracking-tight text-white">{formatScore(result.score)}</p>
+                <p className="mt-1 font-mono text-2xl font-semibold text-white">{formatScore(result.score)}</p>
               </div>
               <div className="pb-1.5 text-xs text-slate-500">
                 <p>
@@ -187,33 +187,35 @@ function AudioResultView({
         </div>
       </Card>
 
-      <div className="grid gap-5 xl:grid-cols-[1fr_1.4fr]">
+      <div className="space-y-4">
+        <Card>
+          <CardHeader kicker="Signal view" title="Waveform envelope" icon={Play} description="Normalized amplitude peaks from the decoded 16 kHz mono signal." />
+          <div className="p-3">
+            <WaveformChart waveform={result.waveform} />
+          </div>
+        </Card>
+
         <Card>
           <CardHeader kicker="Playback" title="Source recording" icon={Volume2} description="Private media, served through a short-lived signed link." />
-          <div className="space-y-3 p-5">
-            {media?.content_url ? (
-              <audio controls preload="metadata" src={media.content_url} className="w-full" aria-label="Audio playback">
-                Your browser does not support audio playback.
-              </audio>
-            ) : (
-              <Alert tone="info">The media link is unavailable. Use Refresh links to request a new signed link.</Alert>
-            )}
-            <dl className="grid grid-cols-2 gap-3 pt-1">
+          <div className="grid gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+            <div className="space-y-2">
+              {media?.content_url ? (
+                <audio controls preload="metadata" src={media.content_url} className="w-full" aria-label="Audio playback">
+                  Your browser does not support audio playback.
+                </audio>
+              ) : (
+                <Alert tone="info">The media link is unavailable. Use Refresh links to request a new signed link.</Alert>
+              )}
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Signed media links expire after {media?.content_url_expires_in_seconds ?? 300} seconds.
+              </p>
+            </div>
+            <dl className="grid grid-cols-2 gap-2">
               <KeyValue label="File" value={media?.original_filename ?? '—'} />
               <KeyValue label="SHA-256" value={<span className="break-all font-mono text-[10px]">{media?.sha256 ?? '—'}</span>} />
               <KeyValue label="Uploaded" value={formatDateTime(media?.created_at)} />
               <KeyValue label="Retention ends" value={formatDateTime(media?.expires_at)} />
             </dl>
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              Signed media links expire after {media?.content_url_expires_in_seconds ?? 300} seconds. Use Refresh links to renew them.
-            </p>
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader kicker="Signal view" title="Waveform envelope" icon={Play} description="Normalized amplitude peaks from the decoded 16 kHz mono signal." />
-          <div className="p-4">
-            <WaveformChart waveform={result.waveform} />
           </div>
         </Card>
       </div>
@@ -236,9 +238,9 @@ function AudioResultView({
               <div className="mt-5 rounded-xl border border-slate-800 bg-ink-950/50 p-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="kicker">Saved artifact · private image</p>
-                  <Link to={`/evidence?job=${result.analysis_id}`} className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200">
-                    Open evidence explorer <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                  </Link>
+                  <a href="#stored-evidence" className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200">
+                    Stored evidence items <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </a>
                 </div>
                 <img
                   src={spectrogramEvidence.artifact_url}
@@ -359,7 +361,7 @@ function AudioResultView({
             ))}
           </ul>
         </Card>
-        <Card>
+        <Card id="stored-evidence">
           <CardHeader kicker="Evidence register" title="Stored evidence items" icon={FileSearch} />
           <div className="p-5">
             {result.evidence.length === 0 ? (
@@ -431,10 +433,10 @@ export function AudioWorkspace() {
   const showActive = Boolean(job && (job.status === 'QUEUED' || job.status === 'RUNNING'));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         kicker="Independent pipeline · Audio only"
-        title="Audio deepfake analyzer"
+        title="Audio analyzer"
         description="Submit a voice recording for windowed manipulation scoring. The result is an audio-only finding with its own threshold, evidence and limitations."
       />
 
@@ -444,77 +446,60 @@ export function AudioWorkspace() {
         </Alert>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
-        <Card>
-          <CardHeader kicker="Step 1 · Evidence intake" title="Upload audio" icon={Mic} description="WAV, FLAC, MP3 or M4A. Files are stored privately and expire after the retention period." />
-          <div className="space-y-4 p-5">
-            <FileDropzone
-              accept=".wav,.flac,.mp3,.m4a"
-              hint="Maximum 50 MB. Maximum duration is enforced by the server. Uploading does not analyze the file until you start the job."
-              file={file}
-              onFile={setFile}
-              disabled={!canAnalyze || busy}
-              label="Select audio file"
-            />
-            {actionError && (
-              <Alert tone="danger" title="Could not start the analysis">
-                {actionError}
-              </Alert>
-            )}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button icon={Play} onClick={() => void startAnalysis()} loading={busy} disabled={!canAnalyze || !file}>
-                {busy ? 'Uploading and queuing…' : 'Upload & analyze'}
+      <Card>
+        <CardHeader kicker="Input" title="Upload audio" icon={Mic} description="WAV, FLAC, MP3 or M4A · maximum 50 MB. Files are private and expire after the retention period." />
+        <div className="space-y-2.5 p-3">
+          <FileDropzone
+            accept=".wav,.flac,.mp3,.m4a"
+            file={file}
+            onFile={setFile}
+            disabled={!canAnalyze || busy}
+            label="Select audio file"
+          />
+          {actionError && (
+            <Alert tone="danger" title="Could not start the analysis">
+              {actionError}
+            </Alert>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon={Play} onClick={() => void startAnalysis()} loading={busy} disabled={!canAnalyze || !file}>
+              {busy ? 'Uploading and queuing…' : 'Start analysis'}
+            </Button>
+            {(file || job) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setFile(null);
+                  setActionError(null);
+                  reset();
+                  setSearchParams({});
+                }}
+              >
+                Clear workspace
               </Button>
-              {(file || job) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => {
-                    setFile(null);
-                    setActionError(null);
-                    reset();
-                    setSearchParams({});
-                  }}
-                >
-                  Clear workspace
-                </Button>
-              )}
-            </div>
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              Media is accepted only if its extension and binary signature match an audio format. You can delete uploaded media and derived results from Settings.
-            </p>
+            )}
             {activeMedia && !result && (
-              <div className="rounded-lg border border-slate-800 bg-ink-950/40 px-3 py-2 text-xs text-slate-400">
-                Active file: <span className="text-slate-200">{activeMedia.original_filename}</span> · {formatSeconds(activeMedia.duration_seconds)} ·{' '}
-                {activeMedia.original_filename ? `${activeMedia.size_bytes} bytes` : ''}
-              </div>
+              <span className="ml-auto font-mono text-[11px] text-slate-500">
+                {activeMedia.original_filename} · {formatSeconds(activeMedia.duration_seconds)}
+              </span>
             )}
           </div>
-        </Card>
-
-        <Card>
-          <CardHeader kicker="Step 2 · Processing" title="What happens to your file" icon={ListChecks} description="Every stage is deterministic. The finding is stored with model version, thresholds and evidence." />
-          <div className="p-5">
-            <ol className="space-y-3">
+          <details className="border-t border-slate-800 pt-2 text-xs text-slate-500">
+            <summary className="cursor-pointer select-none text-slate-400">How the file is processed</summary>
+            <ol className="mt-2 grid gap-1.5 sm:grid-cols-2">
               {STEPS.map((step, index) => (
-                <li key={step} className="flex items-start gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-800/60 font-mono text-[10px] text-cyan-200">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="pt-0.5 text-xs leading-relaxed text-slate-300">{step}</span>
+                <li key={step} className="flex items-start gap-2">
+                  <span className="font-mono text-[10px] text-slate-600">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="text-[11px] leading-relaxed text-slate-400">{step}</span>
                 </li>
               ))}
             </ol>
-            <div className="mt-4 rounded-xl border border-slate-800 bg-ink-950/40 p-3.5">
-              <p className="text-xs leading-relaxed text-slate-400">
-                <span className="font-medium text-slate-200">No merged score.</span> If the same conversation includes video, submit the video separately. Sentinel never
-                combines audio and video scores into one fake probability.
-              </p>
-            </div>
-          </div>
-        </Card>
-      </div>
+            <p className="mt-2 text-[11px]">No merged score. Audio and video results are always separate.</p>
+          </details>
+        </div>
+      </Card>
 
       {loading && !job && <LoadingPanel label="Loading analysis job…" />}
 
@@ -545,8 +530,8 @@ export function AudioWorkspace() {
           title="No audio result in the workspace yet"
           description="Upload a recording above and start an analysis. The independent finding, window timeline, spectrogram and evidence will appear here. You can reopen past jobs from Investigation history."
           action={
-            <Link to="/history" className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200">
-              Open investigation history <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            <Link to="/" className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200">
+              Open dashboard <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Link>
           }
         />

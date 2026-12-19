@@ -1,0 +1,25 @@
+dataset,split,metric,value,threshold,samples
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,samples,44,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,threshold,0.746467,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,accuracy,0.568182,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,precision,0.0,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,recall,0.0,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,f1,0.0,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,far,0.038462,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,frr,1.0,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,roc_auc,0.25,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,average_precision,0.297494,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,eer,0.679487,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,validation,eer_threshold,0.547904,0.746467,44
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,samples,45,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,threshold,0.746467,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,accuracy,0.666667,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,precision,0.0,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,recall,0.0,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,f1,0.0,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,far,0.0,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,frr,1.0,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,roc_auc,0.597778,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,average_precision,0.371027,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,eer,0.466667,0.746467,45
+ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.,test,eer_threshold,0.558923,0.746467,45

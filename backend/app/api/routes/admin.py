@@ -1,7 +1,7 @@
 """Admin-only user role management and audit chain verification."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session as DBSession
 

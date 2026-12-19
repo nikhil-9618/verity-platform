@@ -5,66 +5,67 @@
 @layer base {
   html {
     color-scheme: dark;
-    scrollbar-color: #334155 #0a101d;
+    scrollbar-color: #45423b #1b1b19;
   }
   body {
-    @apply bg-ink-950 font-sans text-[14px] leading-relaxed text-slate-200;
+    @apply bg-ink-950 font-sans text-[13px] leading-relaxed text-slate-200;
     min-height: 100vh;
-    background-image: radial-gradient(1200px 600px at 80% -10%, rgba(34, 211, 238, 0.08), transparent 60%),
-      radial-gradient(900px 500px at 0% 100%, rgba(45, 212, 191, 0.05), transparent 55%);
-    background-attachment: fixed;
+    font-variant-numeric: tabular-nums;
   }
   ::selection {
-    background: rgba(34, 211, 238, 0.3);
+    background: rgba(127, 168, 163, 0.35);
   }
   *:focus-visible {
-    outline: 2px solid #22d3ee;
+    outline: 2px solid #7fa8a3;
     outline-offset: 2px;
   }
   button:disabled {
     cursor: not-allowed;
   }
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 @layer components {
   .panel {
-    @apply rounded-2xl border border-slate-800/80 bg-ink-850/80 shadow-panel backdrop-blur-sm;
+    @apply rounded border border-slate-800 bg-ink-900;
   }
   .panel-soft {
-    @apply rounded-xl border border-slate-800/70 bg-ink-900/60;
+    @apply rounded-sm border border-slate-800 bg-ink-850;
   }
   .kicker {
-    @apply font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300/80;
+    @apply font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500;
   }
   .field-label {
-    @apply mb-1.5 block text-xs font-medium text-slate-300;
+    @apply mb-1 block text-xs font-medium text-slate-300;
   }
   .input {
-    @apply w-full rounded-lg border border-slate-700/80 bg-ink-950/70 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 transition focus:border-cyan-400/70 focus:outline-none focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply w-full rounded-sm border border-slate-700 bg-ink-950 px-2.5 py-1.5 text-[13px] text-slate-100 placeholder:text-slate-600 transition-colors duration-100 focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/40 disabled:cursor-not-allowed disabled:bg-ink-850 disabled:text-slate-500;
   }
   .select {
-    @apply input appearance-none pr-8;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    @apply input appearance-none pr-7;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2389857c' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 0.7rem center;
+    background-position: right 0.55rem center;
   }
   .table-shell {
-    @apply overflow-x-auto rounded-xl border border-slate-800/80;
+    @apply overflow-x-auto border border-slate-800;
   }
   .data-table {
-    @apply w-full min-w-[640px] border-collapse text-left text-sm;
+    @apply w-full min-w-[640px] border-collapse text-left text-[13px];
   }
   .data-table thead th {
-    @apply border-b border-slate-800 bg-ink-900/90 px-3.5 py-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400;
+    @apply border-b border-slate-800 bg-ink-850 px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-slate-500;
   }
   .data-table tbody td {
-    @apply border-b border-slate-800/60 px-3.5 py-3 align-middle text-slate-300;
+    @apply border-b border-slate-800/70 px-3 py-2 align-middle text-slate-300;
   }
   .data-table tbody tr:last-child td {
     @apply border-b-0;
   }
   .data-table tbody tr:hover {
-    @apply bg-slate-800/25;
+    @apply bg-ink-850;
   }
   .mono {
     @apply font-mono tabular-nums;
@@ -74,11 +75,19 @@
   }
 }
 
-@keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.5); }
-  70% { box-shadow: 0 0 0 8px rgba(251, 113, 133, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0); }
+/* Workbench corners: keep surfaces sharp even where legacy utilities use large radii. */
+.rounded-lg,
+.rounded-xl,
+.rounded-2xl,
+.rounded-3xl {
+  border-radius: 4px;
 }
+.rounded-md {
+  border-radius: 3px;
+}
+
+/* No decorative motion. Live state is a plain text/indicator label. */
 .live-dot {
-  animation: pulse-ring 1.8s infinite;
+  box-shadow: none;
+  animation: none;
 }

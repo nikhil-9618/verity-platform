@@ -1,0 +1,24 @@
+{
+  "aggregation": "median of calibrated face-frame scores; minimum 3 face frames",
+  "architecture": "xception",
+  "input": {
+    "color": "RGB",
+    "image_size": 160,
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "std": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "type": "face_crop",
+    "width_scale": 0.25
+  },
+  "media_type": "video",
+  "model_version": "dev-v0.1.0",
+  "preprocess": null,
+  "window_calibration": null
+}

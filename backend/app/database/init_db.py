@@ -4,12 +4,14 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.security import hash_password, normalize_email, validate_password_strength
 from app.database.base import Base
 from app.database.session import SessionLocal, engine
 from app.models.entities import Role, User
+from app.core.timeutil import utcnow
 
 logger = logging.getLogger("app.init")
 
@@ -26,14 +28,28 @@ def create_tables() -> None:
     Base.metadata.create_all(bind=engine)
 
 
+def _insert_ignore_conflicts(db, model, rows: list[dict], index_elements: list[str]) -> None:
+    """Insert rows and skip duplicates so concurrent API workers can seed safely."""
+    dialect = db.bind.dialect.name if db.bind is not None else ""
+    if dialect == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert as dialect_insert
+    elif dialect == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert as dialect_insert
+    else:  # pragma: no cover - project supports SQLite and PostgreSQL only
+        for row in rows:
+            db.add(model(**row))
+        return
+    stmt = dialect_insert(model).values(rows).on_conflict_do_nothing(index_elements=index_elements)
+    db.execute(stmt)
+
+
 def seed_roles(db=None) -> None:
     owns = db is None
     db = db or SessionLocal()
     try:
-        for name, description in ROLE_DEFAULTS:
-            existing = db.execute(select(Role).where(Role.name == name)).scalar_one_or_none()
-            if existing is None:
-                db.add(Role(name=name, description=description))
+        now = utcnow()
+        rows = [{"name": name, "description": description, "created_at": now} for name, description in ROLE_DEFAULTS]
+        _insert_ignore_conflicts(db, Role, rows, ["name"])
         if owns:
             db.commit()
         else:
@@ -66,12 +82,17 @@ def bootstrap_admin() -> None:
             password_hash=hash_password(password),
             full_name="Administrator",
             role_id=admin_role.id,
-            role=admin_role,
             is_active=True,
             token_version=1,
         )
-        db.add(user)
-        db.commit()
-        logger.info("Bootstrap admin account created for %s", email)
+        try:
+            with db.begin_nested():
+                db.add(user)
+                db.flush()
+            db.commit()
+            logger.info("Bootstrap admin account created for %s", email)
+        except IntegrityError:
+            db.rollback()
+            logger.info("Bootstrap admin account already created by another process")
     finally:
         db.close()

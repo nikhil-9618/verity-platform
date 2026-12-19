@@ -16,14 +16,16 @@ source_id appears in more than one split.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+import librosa
 import numpy as np
 import torch
+import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 
 from ml.audio.features.features import N_MELS, SAMPLE_RATE, log_mel_spectrogram, segment_for_model
@@ -39,6 +41,21 @@ def set_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def binary_ce_with_smoothing(out: torch.Tensor, targets: torch.Tensor, smoothing: float) -> torch.Tensor:
+    """Binary cross-entropy on the fake-vs-genuine logit with label smoothing."""
+    logit = out[:, 1]
+    target = targets.float() * (1.0 - smoothing) + 0.5 * smoothing
+    return F.binary_cross_entropy_with_logits(logit, target)
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def load_manifest(path: Path) -> list[dict]:
@@ -112,6 +129,17 @@ class AudioManifestDataset(Dataset):
                 x = x + noise * np.sqrt(noise_power)
             shift = int(self.rng.integers(-800, 801))
             x = np.roll(x, shift).astype(np.float32)
+            # Pitch shift (+/-3 semitones) and time stretch (0.5x-2x), each with p=0.3.
+            if self.rng.random() < 0.3:
+                steps = float(self.rng.uniform(-3.0, 3.0))
+                x = librosa.effects.pitch_shift(y=x, sr=SAMPLE_RATE, n_steps=steps).astype(np.float32)
+            if self.rng.random() < 0.3:
+                rate = float(self.rng.uniform(0.5, 2.0))
+                stretched = librosa.effects.time_stretch(y=x, rate=rate).astype(np.float32)
+                if len(stretched) >= len(x):
+                    x = stretched[: len(x)]
+                else:
+                    x = np.pad(stretched, (0, len(x) - len(stretched)))
 
         label = int(row["label"])
         if self.arch == "cnn_logmel":
@@ -183,10 +211,11 @@ def train(args: argparse.Namespace) -> dict:
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, sampler=sampler)
     val_loader = DataLoader(val_ds, batch_size=16, shuffle=False)
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
-    criterion = torch.nn.CrossEntropyLoss()
-    best_val = float("inf")
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    best_eer = float("inf")
+    best_epoch = 0
     best_state = None
+    stale_epochs = 0
     history = []
     for epoch in range(1, args.epochs + 1):
         model.train()
@@ -194,25 +223,42 @@ def train(args: argparse.Namespace) -> dict:
         for x, y in train_loader:
             optimizer.zero_grad()
             out = model(x)
-            loss = criterion(out, y)
+            loss = binary_ce_with_smoothing(out, y, args.label_smoothing)
             loss.backward()
             optimizer.step()
             total_loss += float(loss.item()) * len(y)
             seen += len(y)
         model.eval()
         val_loss, val_seen = 0.0, 0
+        val_labels: list[int] = []
+        val_logits_epoch: list[float] = []
         with torch.no_grad():
             for x, y in val_loader:
                 out = model(x)
-                val_loss += float(criterion(out, y).item()) * len(y)
+                val_loss += float(binary_ce_with_smoothing(out, y, args.label_smoothing).item()) * len(y)
                 val_seen += len(y)
+                val_labels.extend(int(v) for v in y.cpu().numpy().tolist())
+                val_logits_epoch.extend(float(v) for v in out[:, 1].cpu().numpy().tolist())
         tr_loss = total_loss / max(seen, 1)
         va_loss = val_loss / max(val_seen, 1)
-        history.append({"epoch": epoch, "train_loss": round(tr_loss, 5), "val_loss": round(va_loss, 5)})
-        print(f"epoch {epoch:02d}/{args.epochs} train_loss={tr_loss:.4f} val_loss={va_loss:.4f}")
-        if va_loss < best_val:
-            best_val = va_loss
+        epoch_metrics = compute_metrics(
+            np.asarray(val_labels, dtype=int),
+            score_from_logits(np.asarray(val_logits_epoch, dtype=float), 1.0),
+            threshold=0.5,
+        )
+        val_eer = float(epoch_metrics["eer"]) if epoch_metrics["eer"] is not None else 1.0
+        history.append({"epoch": epoch, "train_loss": round(tr_loss, 5), "val_loss": round(va_loss, 5), "val_eer": round(val_eer, 5)})
+        print(f"epoch {epoch:02d}/{args.epochs} train_loss={tr_loss:.4f} val_loss={va_loss:.4f} val_eer={val_eer:.4f}")
+        if val_eer < best_eer - 1e-6:
+            best_eer = val_eer
+            best_epoch = epoch
+            stale_epochs = 0
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        else:
+            stale_epochs += 1
+            if args.patience > 0 and stale_epochs >= args.patience and epoch < args.epochs:
+                print(f"Early stopping at epoch {epoch}: validation EER did not improve for {args.patience} epochs.")
+                break
 
     assert best_state is not None
     model.load_state_dict(best_state)
@@ -247,7 +293,14 @@ def train(args: argparse.Namespace) -> dict:
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "dataset": args.dataset_name,
         "dataset_kind": args.dataset_kind,
-        "metrics_scope": "Segment-level metrics on the development calibration corpus. Not a deepfake benchmark result.",
+        "manifest_file": str(manifest_path),
+        "manifest_sha256": _sha256_file(manifest_path),
+        "metrics_scope": (
+            "Utterance/window-level metrics on the named benchmark manifest. Temperature and thresholds were fit on the "
+            "validation split only; the test split is reported after training/selection."
+            if args.dataset_kind == "benchmark"
+            else "Segment-level metrics on the development calibration corpus. Not a deepfake benchmark result."
+        ),
         "dataset_warning": (
             "Real datasets (ASVspoof 2019/2021, WaveFake) were not available. This checkpoint is a development "
             "calibration baseline for pipeline validation only. Do not present its metrics as real-world accuracy."
@@ -257,16 +310,60 @@ def train(args: argparse.Namespace) -> dict:
         "split_policy": "source/identity-disjoint splits; manifest checked for leakage",
         "source_splits": source_split,
         "input": (
-            {"type": "log_mel", "sample_rate": SAMPLE_RATE, "n_mels": N_MELS, "win_seconds": 2.0, "channels": [16, 32, 64, 128]}
+            {
+                "type": "log_mel",
+                "sample_rate": SAMPLE_RATE,
+                "input_channels": 1,
+                "channels": [16, 32, 64, 128],
+                "n_mels": N_MELS,
+                "n_fft": 512,
+                "win_length_samples": 400,
+                "win_seconds": 0.025,
+                "hop_length_samples": 160,
+                "hop_seconds": 0.010,
+                "segment_seconds": 2.0,
+                "normalization": "DC removal then peak normalization to 0.95 on the waveform; log-mel dB top_db=80; no dataset mean/std normalization",
+                "dropout": 0.35,
+            }
             if args.arch == "cnn_logmel"
-            else {"type": "raw_waveform", "sample_rate": SAMPLE_RATE, "samples": 64_600}
+            else {
+                "type": "raw_waveform",
+                "sample_rate": SAMPLE_RATE,
+                "channels": 1,
+                "samples": 64_600,
+                "normalization": "DC removal then peak normalization to 0.95 on the waveform; zero padding to 64,600 samples",
+            }
         ),
         "threshold_low": thresholds["threshold_low"],
         "threshold_high": threshold_high,
         "temperature": round(temperature, 6),
         "calibration": thresholds,
         "score_is_calibrated_probability": False,
-        "training": {"epochs": args.epochs, "batch_size": args.batch_size, "learning_rate": args.lr, "seed": args.seed, "history": history},
+        "training": {
+            "epochs": args.epochs,
+            "epochs_completed": len(history),
+            "best_epoch": best_epoch,
+            "batch_size": args.batch_size,
+            "optimizer": "AdamW",
+            "learning_rate": args.lr,
+            "weight_decay": args.weight_decay,
+            "loss": "binary_cross_entropy_with_label_smoothing",
+            "label_smoothing": args.label_smoothing,
+            "seed": args.seed,
+            "model_selection": "minimum_validation_eer",
+            "early_stopping_patience": args.patience,
+            "augmentation": {
+                "pitch_shift_semitones": [-3.0, 3.0],
+                "pitch_shift_probability": 0.3,
+                "time_stretch_rate": [0.5, 2.0],
+                "time_stretch_probability": 0.3,
+                "gain": [0.75, 1.0],
+                "additive_noise_snr_db": [20, 40],
+                "circular_shift_samples": [-800, 800],
+                "specaugment_masks": 2,
+            },
+            "history": history,
+        },
         "validation_metrics": val_metrics,
         "test_metrics": test_metrics,
         "limitations": AUDIO_LIMITATIONS
@@ -292,9 +389,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--arch", choices=["cnn_logmel", "rawnet2"], default="cnn_logmel")
     parser.add_argument("--artifact-root", default=None)
     parser.add_argument("--version", default="dev-v0.1.0")
-    parser.add_argument("--epochs", type=int, default=12)
-    parser.add_argument("--batch-size", type=int, default=16)
-    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--weight-decay", type=float, default=1e-4)
+    parser.add_argument("--label-smoothing", type=float, default=0.05)
+    parser.add_argument("--patience", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--target-far", type=float, default=0.05)
     parser.add_argument("--target-frr", type=float, default=0.05)

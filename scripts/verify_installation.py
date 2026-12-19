@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import importlib
 import json
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -41,7 +40,17 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             check(f"import {module}", False, str(exc))
 
-    for rel in ("backend/app/main.py", "frontend/package.json", "frontend/dist/index.html", "backend/alembic.ini", "scripts/prepare_dev_audio_corpus.py", "scripts/prepare_dev_video_corpus.py"):
+    for rel in (
+        "backend/app/main.py",
+        "frontend/package.json",
+        "frontend/dist/index.html",
+        "backend/alembic.ini",
+        "scripts/prepare_dev_audio_corpus.py",
+        "scripts/prepare_dev_video_corpus.py",
+        "ml/shared/datasets/prepare.py",
+        "ml/shared/evaluation/benchmark.py",
+        "docs/BENCHMARK_PROTOCOL.md",
+    ):
         check(f"file {rel}", (ROOT / rel).is_file())
 
     for media_type, arch, expected_status in (

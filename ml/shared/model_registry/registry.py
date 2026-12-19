@@ -24,14 +24,15 @@ VIDEO_MODEL_FILES = {
     "cnn_lstm": ("video/video_cnn_lstm.pt", "video/video_cnn_lstm.metadata.json"),
 }
 
+TOOLING_NOTE = " Manifest adapters and the evaluation protocol are in docs/BENCHMARK_PROTOCOL.md; no benchmark metrics are recorded yet."
 AVAILABILITY_NOTES = {
-    "asvspoof2019": "Not installed. Requires access agreement and a large download.",
-    "asvspoof2021": "Not installed. Requires access agreement and a large download.",
-    "wavefake": "Not installed. Public dataset download is not present in this workspace.",
-    "faceforensics++": "Not installed. Requires access request and license acceptance.",
-    "celeb-df": "Not installed. Requires license acceptance.",
-    "dfdc": "Not installed. Large dataset with access terms.",
-    "wilddeepfake": "Not installed. Access and licensing terms apply.",
+    "asvspoof2019": "Not installed. Requires access agreement and a large download." + TOOLING_NOTE,
+    "asvspoof2021": "Not installed. Requires access agreement and a large download." + TOOLING_NOTE,
+    "wavefake": "Not installed. Public dataset download is not present in this workspace." + TOOLING_NOTE,
+    "faceforensics++": "Not installed. Requires access request and license acceptance." + TOOLING_NOTE,
+    "celeb-df": "Not installed. Requires license acceptance." + TOOLING_NOTE,
+    "dfdc": "Not installed. Large dataset with access terms." + TOOLING_NOTE,
+    "wilddeepfake": "Not installed. Access and licensing terms apply." + TOOLING_NOTE,
 }
 
 

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hmac
-from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -173,7 +172,6 @@ def session_detail(db: DBSession, session: VerificationSession) -> dict[str, Any
     )
     pending = session.status == "PENDING"
     expires = session.expires_at
-    expires_utc = expires.astimezone() if expires and expires.tzinfo else expires
     is_expired = pending and expires is not None and utcnow() >= (expires if expires.tzinfo else expires.replace(tzinfo=utcnow().tzinfo))
     challenge = None
     if session.verification_method == "CHALLENGE_RESPONSE" and pending and not is_expired:

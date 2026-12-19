@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   CheckCircle2,
@@ -13,8 +13,9 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, KeyValue, LoadingPanel, PageHeader } from '../components/ui';
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, KeyValue, LoadingPanel, PageHeader, Tabs } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { ModelsPage } from './ModelsPage';
 import { api, errorMessage } from '../services/api';
 import type { AuditEntry, MediaFile } from '../types';
 import { formatBytes, formatDateTime, formatSeconds, prettyLabel } from '../utils/format';
@@ -31,6 +32,8 @@ interface AdminUser {
 export function SettingsPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') === 'models' ? 'models' : 'account';
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -168,13 +171,25 @@ export function SettingsPage() {
   const roleTone = user?.role === 'ADMIN' ? 'VIOLET' : user?.role === 'ANALYST' ? 'CYAN' : 'NEUTRAL';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         kicker="System"
-        title="Settings, privacy & access"
-        description="Manage your account security, review your private media, inspect account activity and — for administrators — control roles and verify the audit chain."
+        title="Settings"
       />
 
+      <Tabs
+        tabs={[
+          { id: 'account', label: 'Account & Security' },
+          { id: 'models', label: 'Model Performance' },
+        ]}
+        active={tab}
+        onChange={(next) => setSearchParams(next === 'models' ? { tab: 'models' } : {})}
+      />
+
+      {tab === 'models' ? (
+        <ModelsPage embedded />
+      ) : (
+      <>
       <div className="grid gap-5 xl:grid-cols-2">
         <Card>
           <CardHeader kicker="Account" title="Profile and role" icon={UserCheck} />
@@ -479,6 +494,8 @@ export function SettingsPage() {
             </div>
           </Card>
         </div>
+      )}
+      </>
       )}
     </div>
   );

@@ -6,16 +6,15 @@ from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
-from app.core.timeutil import iso, utcnow
+from app.core.timeutil import utcnow
 from app.database.session import SessionLocal
 from app.models.entities import AnalysisJob, AudioResult, EvidenceItem, MediaFile, Report, VideoResult
 from app.services.audit import write_audit
 from app.services.storage import StorageError, get_storage
 from ml.audio.preprocessing.audio_io import AudioDecodeError
-from ml.shared.inference.common import ModelNotAvailable, classify_score
+from ml.shared.inference.common import ModelNotAvailable
 from ml.video.preprocessing.video_io import VideoDecodeError
 
 logger = logging.getLogger("app.jobs")

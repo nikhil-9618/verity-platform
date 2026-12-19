@@ -1,26 +1,26 @@
 """Independent audio/video analysis job routes and analysis history."""
 from __future__ import annotations
 
+from datetime import date, datetime, time, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session as DBSession, aliased
 
 from app.api.deps import client_meta, get_current_user, require_analyst
 from app.core.config import settings
-from app.core.timeutil import iso, utcnow
+from app.core.timeutil import utcnow
 from app.database.session import get_db
-from app.models.entities import AnalysisJob, AudioResult, MediaFile, User, VideoResult
+from app.models.entities import AnalysisJob, AudioResult, MediaFile, Report, User, VideoResult
 from app.schemas.analysis import AnalyzeRequest
 from app.security.rate_limit import enforce_rate_limit
 from app.services.audit import write_audit
 from app.services.job_runner import dispatch_job
 from app.services.result_serializer import (
     audio_result_payload,
-    report_id_for_job,
     serialize_evidence,
     serialize_job_detail,
     serialize_job_summary,
-    serialize_media,
     video_result_payload,
 )
 
@@ -176,6 +176,9 @@ def analysis_history(
     media_type: str | None = None,
     status_filter: str | None = Query(default=None, alias="status"),
     classification: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    has_report: bool | None = None,
     user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
@@ -203,6 +206,13 @@ def analysis_history(
         if cl not in ("GENUINE", "SUSPICIOUS", "INCONCLUSIVE", "ERROR"):
             raise HTTPException(status_code=422, detail="Invalid classification filter")
         stmt = stmt.where(class_expr == cl)
+    if date_from:
+        stmt = stmt.where(AnalysisJob.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
+    if date_to:
+        stmt = stmt.where(AnalysisJob.created_at <= datetime.combine(date_to, time.max, tzinfo=timezone.utc))
+    if has_report is not None:
+        report_exists = select(Report.id).where(Report.analysis_job_id == AnalysisJob.id).exists()
+        stmt = stmt.where(report_exists if has_report else ~report_exists)
     total = int(db.execute(select(func.count()).select_from(stmt.order_by(None).subquery())).scalar_one())
     jobs = db.execute(stmt.order_by(AnalysisJob.id.desc()).limit(limit).offset(offset)).scalars().all()
     return {"items": [serialize_job_summary(db, j) for j in jobs], "total": total, "limit": limit, "offset": offset}

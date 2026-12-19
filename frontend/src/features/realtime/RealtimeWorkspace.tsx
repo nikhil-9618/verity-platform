@@ -334,10 +334,10 @@ export function RealtimeWorkspace() {
   const liveAudioSummary = latest?.classification ?? null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         kicker="Provisional live pipeline"
-        title="Real-time monitoring"
+        title="Live monitor"
         description="Analyze short live windows from your microphone or camera. Results are provisional, processed in memory, and never recorded or stored."
         actions={
           <div className={running ? 'pointer-events-none opacity-50' : ''} aria-disabled={running}>
@@ -354,8 +354,7 @@ export function RealtimeWorkspace() {
       />
 
       <Alert tone="warning" title="Live findings are provisional">
-        A short window or a single frame cannot prove manipulation. Live audio sends overlapping 2-second windows every second. Live video reaches a stream-level
-        classification only after enough face frames are collected. No live media is written to disk or to the database; only session statistics are audited.
+        Short windows and single frames cannot prove manipulation. Live media is processed in memory and is not stored. Only session statistics are audited.
       </Alert>
 
       {!canStream && (
@@ -391,7 +390,7 @@ export function RealtimeWorkspace() {
                   <Badge value={String(sessionInfo.model.model_status ?? 'UNKNOWN')} />
                 </>
               )}
-              {running && <span className="live-dot ml-1 h-2 w-2 rounded-full bg-rose-400" aria-hidden />}
+              {running && <span className="ml-1 font-mono text-[10px] uppercase tracking-wide text-slate-500">Stream active</span>}
             </div>
 
             {mode === 'video' && (

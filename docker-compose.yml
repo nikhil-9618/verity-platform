@@ -16,6 +16,7 @@ x-backend-env: &backend-env
   STORAGE_ROOT: /data/storage
   MODEL_ARTIFACT_ROOT: /app/ml/artifacts
   COOKIE_SECURE: "true"
+  TRUST_PROXY_HEADERS: "true"
   CORS_ORIGINS: ${PUBLIC_ORIGIN:-https://localhost}
   BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
   BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}

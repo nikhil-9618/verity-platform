@@ -10,11 +10,11 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.api.deps import client_meta, get_current_user, require_analyst
 from app.core.config import settings
+from app.core.net import client_ip
 from app.core.security import TokenError, decode_file_token, decode_token
-from app.core.timeutil import iso, utcnow
+from app.core.timeutil import utcnow
 from app.database.session import get_db
 from app.models.entities import AnalysisJob, MediaFile, User
-from app.schemas.analysis import AnalyzeRequest  # noqa: F401  (shared media-related schema import)
 from app.security.rate_limit import enforce_rate_limit
 from app.services.audit import write_audit
 from app.services.media_validation import (
@@ -186,7 +186,7 @@ def get_media_content(media_id: int, request: Request, token: str | None = None,
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media content is unavailable") from exc
     if not path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media content is unavailable")
-    ip = request.client.host if request.client else None
+    ip = client_ip(request)
     write_audit(db, "media.accessed", "media_file", media.id, media.owner_id, {"signed_link": bool(token)}, ip, request.headers.get("user-agent"))
     db.commit()
     return FileResponse(path, media_type=media.content_type, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

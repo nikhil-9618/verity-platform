@@ -18,15 +18,15 @@ const ARCH_LABELS: Record<string, string> = {
 };
 
 const ARCH_COLORS: Record<string, string> = {
-  aasist: '#22D3EE',
-  cnn_logmel: '#FBBF24',
+  aasist: '#2563eb',
+  cnn_logmel: '#d97706',
   rawnet2: '#A3E635',
   xception: '#A78BFA',
-  efficientnet_b0: '#FB7185',
-  cnn_lstm: '#2DD4BF',
+  efficientnet_b0: '#e11d48',
+  cnn_lstm: '#0d9488',
 };
 
-const TOOLTIP_STYLE = { background: '#0A101D', border: '1px solid #1E293B', borderRadius: 10, fontSize: 12 } as const;
+const TOOLTIP_STYLE = { background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 6, fontSize: 12, color: '#1f2937' } as const;
 
 function archLabel(architecture: string): string {
   return ARCH_LABELS[architecture] ?? prettyLabel(architecture);
@@ -210,7 +210,7 @@ function ModelCard({ entry, isDefault }: { entry: ModelEntry; isDefault: boolean
   );
 }
 
-export function ModelsPage() {
+export function ModelsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [models, setModels] = useState<ModelsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -275,17 +275,25 @@ export function ModelsPage() {
   const selectedRoc = rocCandidates.find((c) => c.key === rocKey) ?? rocCandidates[0] ?? null;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        kicker="Evidence about the models"
-        title="Model performance"
-        description="Measured metrics come from model metadata files written during training and calibration. Each number is shown with its split, threshold and scope."
-        actions={
+    <div className="space-y-4">
+      {!embedded ? (
+        <PageHeader
+          kicker="Evidence about the models"
+          title="Model performance"
+          description="Measured metrics come from model metadata files written during training and calibration. Each number is shown with its split, threshold and scope."
+          actions={
+            <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => void load()} loading={loading}>
+              Refresh
+            </Button>
+          }
+        />
+      ) : (
+        <div className="flex justify-end">
           <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => void load()} loading={loading}>
             Refresh
           </Button>
-        }
-      />
+        </div>
+      )}
 
       {error && (
         <Alert tone="danger" title="Could not load model metadata">
@@ -322,7 +330,7 @@ export function ModelsPage() {
                       <BarChart data={comparisonData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }} barGap={4}>
                         <CartesianGrid stroke="rgba(148,163,184,0.10)" vertical={false} />
                         <XAxis dataKey="metric" tick={{ fill: '#94A3B8', fontSize: 11 }} axisLine={{ stroke: '#334155' }} tickLine={false} />
-                        <YAxis domain={[0, 1]} tick={{ fill: '#64748B', fontSize: 10, fontFamily: 'ui-monospace, monospace' }} axisLine={false} tickLine={false} />
+                        <YAxis domain={[0, 1]} tick={{ fill: '#6b7280', fontSize: 11, fontFamily: 'Inter, system-ui, sans-serif' }} axisLine={false} tickLine={false} />
                         <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value: any, name: any) => [Number(value).toFixed(3), name]} cursor={{ fill: 'rgba(148,163,184,0.06)' }} />
                         <Legend wrapperStyle={{ fontSize: 11, color: '#94A3B8' }} />
                         {compared.map((entry, index) => (
@@ -349,7 +357,7 @@ export function ModelsPage() {
                       <p className="truncate text-sm font-medium text-slate-100">{archLabel(entry.architecture)}</p>
                       <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{entry.media} · {entry.test_metrics?.samples ?? 0} samples</p>
                     </div>
-                    <span className="font-mono text-lg font-semibold" style={{ color: ARCH_COLORS[entry.architecture] ?? '#E2E8F0' }}>
+                    <span className="font-mono text-lg font-semibold" style={{ color: ARCH_COLORS[entry.architecture] ?? '#1f2937' }}>
                       {formatPercent(entry.test_metrics?.eer, 2)}
                     </span>
                   </div>
@@ -387,7 +395,7 @@ export function ModelsPage() {
             <div className="grid gap-5 p-5 lg:grid-cols-[1.1fr_0.9fr]">
               <div>
                 {selectedRoc ? (
-                  <RocChart roc={selectedRoc.test_metrics?.roc} color={ARCH_COLORS[selectedRoc.architecture] ?? '#22D3EE'} />
+                  <RocChart roc={selectedRoc.test_metrics?.roc} color={ARCH_COLORS[selectedRoc.architecture] ?? '#2563eb'} />
                 ) : (
                   <EmptyState icon={BarChart3} title="No ROC data" description="No model metadata includes an ROC curve." />
                 )}

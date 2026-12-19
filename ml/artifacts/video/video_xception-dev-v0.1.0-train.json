@@ -1,0 +1,55 @@
+{
+  "architecture": "xception",
+  "batch_size": 16,
+  "dataset": "Single-subject NASA portrait + synthetic manipulations (dev calibration corpus)",
+  "dataset_kind": "development_calibration",
+  "epochs": 8,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.48495,
+      "val_loss": 0.85364
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.17209,
+      "val_loss": 2.92423
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.12703,
+      "val_loss": 5.01428
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.05015,
+      "val_loss": 1.01467
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.01496,
+      "val_loss": 0.04987
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.04863,
+      "val_loss": 0.01105
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.039,
+      "val_loss": 0.0469
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.03988,
+      "val_loss": 0.05484
+    }
+  ],
+  "learning_rate": 0.0007,
+  "manifest_sha256": null,
+  "media_type": "video",
+  "model_version": "dev-v0.1.0",
+  "seed": 42,
+  "status": "DEVELOPMENT_CALIBRATION_ONLY"
+}

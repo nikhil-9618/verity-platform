@@ -91,8 +91,3 @@ def validate_signature(header: bytes, media_type: str, extension: str) -> str:
                 return "MP4/MOV"
             raise MediaValidationError("File content is not a valid MP4/MOV container")
     raise MediaValidationError("Unsupported media type or extension")
-
-
-def safe_display_name(raw: str | None) -> str:
-    name, _ = sanitize_filename(raw)
-    return name

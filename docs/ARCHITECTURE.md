@@ -89,7 +89,7 @@ No code path combines audio and video outputs. If only one modality is submitted
 `roles`, `users`, `refresh_tokens`, `media_files`, `analysis_jobs`, `audio_results`, `video_results`, `evidence_items`, `trusted_identities`, `verification_sessions`, `verification_events`, `reports`, `model_versions`, `audit_logs`.
 
 - Audio findings live in `audio_results`; video findings in `video_results`. Their only shared parent is `analysis_jobs`.
-- Reports store an immutable JSON snapshot at creation (`content`) and have a readable ID (`RPT-0001`).
+- Reports have a readable ID (`RPT-0001`) and store the latest JSON snapshot in `content` (rebuilt and saved when the report is viewed or exported).
 - `audit_logs` store `prev_hash`, `entry_hash`, action, actor, resource and canonical JSON details. The chain is verified by `GET /api/v1/admin/audit/verify`.
 
 ## Frontend routes

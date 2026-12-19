@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -45,16 +45,16 @@ const STEPS = [
 
 function ActiveJobPanel({ job }: { job: AnalysisJobDetail }) {
   return (
-    <Card className="p-6">
-      <div className="flex flex-col items-center gap-3 py-8 text-center">
-        <Spinner className="h-7 w-7" />
-        <h3 className="text-base font-semibold text-white">{job.status === 'QUEUED' ? 'Analysis queued' : 'Running video analysis'}</h3>
-        <p className="max-w-md text-xs leading-relaxed text-slate-400">
+    <Card className="p-3">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Spinner className="h-4 w-4" />
+        <h3 className="text-[13px] font-medium text-white">{job.status === 'QUEUED' ? 'Analysis queued' : 'Running video analysis'}</h3>
+        <p className="text-xs text-slate-400">
           {job.status === 'QUEUED'
-            ? 'The job is waiting for a worker. Keep this page open; the status refreshes automatically.'
-            : 'Sampling frames, detecting faces and scoring face crops. Short clips usually finish in a few seconds on CPU.'}
+            ? 'Waiting for a worker. The status refreshes automatically.'
+            : 'Sampling frames, detecting faces and scoring face crops.'}
         </p>
-        <div className="mt-2 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-slate-500">
+        <div className="ml-auto flex items-center gap-2 font-mono text-[11px] text-slate-500">
           <Badge value={job.status} />
           <span>{job.job_id}</span>
         </div>
@@ -73,6 +73,8 @@ function VideoResultView({
   onRefresh: () => void;
 }) {
   const navigate = useNavigate();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [currentTime, setCurrentTime] = useState(0);
   const media = job.media ?? result.media;
   const frameEvidence = result.evidence.filter((e) => e.type === 'VIDEO_FRAME' && e.artifact_url);
   const timelineImage = result.evidence.find((e) => e.type === 'VIDEO_TIMELINE' && e.artifact_url);
@@ -80,6 +82,22 @@ function VideoResultView({
   const heuristicThresholds = result.temporal_consistency?.heuristic_thresholds ?? {};
   const outputFlags = Array.isArray(result.temporal_consistency?.flags) ? result.temporal_consistency.flags : [];
   const video = result.video ?? {};
+  const frameRate = Number(video.fps) || 30;
+  const seekTo = (seconds: number) => {
+    const player = videoRef.current;
+    if (!player) return;
+    player.pause();
+    const max = Number.isFinite(player.duration) ? player.duration : Number(video.duration_seconds ?? 0);
+    const target = Math.max(0, Math.min(max, seconds));
+    player.currentTime = target;
+    setCurrentTime(target);
+  };
+  const stepFrame = (direction: -1 | 1) => {
+    const player = videoRef.current;
+    if (!player) return;
+    player.pause();
+    seekTo(player.currentTime + direction / frameRate);
+  };
 
   return (
     <div className="space-y-5">
@@ -119,7 +137,7 @@ function VideoResultView({
             <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-2">
               <div>
                 <p className="kicker">Video-level decision score</p>
-                <p className="mt-1 font-mono text-4xl font-semibold tracking-tight text-white">{formatScore(result.score)}</p>
+                <p className="mt-1 font-mono text-2xl font-semibold text-white">{formatScore(result.score)}</p>
               </div>
               <div className="pb-1.5 text-xs text-slate-500">
                 <p>
@@ -181,22 +199,52 @@ function VideoResultView({
       <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
         <Card>
           <CardHeader kicker="Playback" title="Video preview" icon={Film} description="Private media served through a short-lived signed link. Playback is for analyst review only." />
-          <div className="space-y-3 p-5">
+          <div className="space-y-2.5 p-3">
             {media?.content_url ? (
-              <video controls preload="metadata" src={media.content_url} className="max-h-[360px] w-full rounded-xl border border-slate-800 bg-black" aria-label="Video playback">
+              <video
+                ref={videoRef}
+                controls
+                preload="metadata"
+                src={media.content_url}
+                onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+                className="max-h-[360px] w-full rounded-sm border border-slate-800 bg-black"
+                aria-label="Video playback"
+              >
                 Your browser does not support video playback.
               </video>
             ) : (
               <Alert tone="info">The media link is unavailable. Use Refresh links to request a new signed link.</Alert>
             )}
-            <dl className="grid grid-cols-2 gap-3">
+            <div className="flex flex-wrap items-center gap-2 border-y border-slate-800 py-1.5">
+              <span className="font-mono text-[11px] text-slate-400">{currentTime.toFixed(2)} s</span>
+              <Button size="sm" variant="secondary" onClick={() => stepFrame(-1)}>−1 frame</Button>
+              <Button size="sm" variant="secondary" onClick={() => stepFrame(1)}>+1 frame</Button>
+              <span className="ml-auto font-mono text-[10px] text-slate-500">step {frameRate.toFixed(2)} fps</span>
+            </div>
+            {frameEvidence.length > 0 && (
+              <div className="scroll-thin flex gap-2 overflow-x-auto pb-1">
+                {frameEvidence.map((item) => (
+                  <button
+                    key={`strip-${item.id}`}
+                    type="button"
+                    onClick={() => seekTo(Number(item.start_seconds ?? 0))}
+                    className="w-24 shrink-0 border border-slate-800 bg-ink-950 text-left hover:border-cyan-500/50"
+                    title={`Seek to ${formatSeconds(item.start_seconds)}`}
+                  >
+                    <img src={item.artifact_url ?? ''} alt="" className="h-14 w-full object-cover" />
+                    <span className="block px-1 py-0.5 font-mono text-[10px] text-slate-400">{formatSeconds(item.start_seconds)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <dl className="grid grid-cols-2 gap-2">
               <KeyValue label="File" value={media?.original_filename ?? '—'} />
               <KeyValue label="SHA-256" value={<span className="break-all font-mono text-[10px]">{media?.sha256 ?? '—'}</span>} />
               <KeyValue label="Uploaded" value={formatDateTime(media?.created_at)} />
               <KeyValue label="Retention ends" value={formatDateTime(media?.expires_at)} />
             </dl>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              Signed media links expire after {media?.content_url_expires_in_seconds ?? 300} seconds. Use Refresh links to renew them.
+              Signed media links expire after {media?.content_url_expires_in_seconds ?? 300} seconds.
             </p>
           </div>
         </Card>
@@ -211,25 +259,25 @@ function VideoResultView({
           <div className="p-4">
             <FrameTimelineChart timeline={result.timeline} thresholdLow={result.threshold_low} thresholdHigh={result.threshold_high} />
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-500">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#2DD4BF]" /> Genuine</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#FBBF24]" /> Inconclusive</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#FB7185]" /> Suspicious</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#059669]" /> Genuine</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#d97706]" /> Inconclusive</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#e11d48]" /> Suspicious</span>
               <span className="ml-auto normal-case">Median of face-frame scores</span>
             </div>
           </div>
         </Card>
       </div>
 
-      <Card>
+      <Card id="visual-evidence">
         <CardHeader
           kicker="Visual evidence"
           title="Frame artifacts and suspicious faces"
           icon={ScanFace}
           description="Face crops and montage frames saved as private evidence. Boxes and labels are for review; a suspicious frame does not prove the full video is manipulated."
           actions={
-            <Link to={`/evidence?job=${result.analysis_id}`} className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200">
-              Open evidence explorer <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-            </Link>
+            <a href="#visual-evidence" className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200">
+              Evidence on this page <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </a>
           }
         />
         <div className="space-y-5 p-5">
@@ -467,10 +515,10 @@ export function VideoWorkspace() {
   const showActive = Boolean(job && (job.status === 'QUEUED' || job.status === 'RUNNING'));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         kicker="Independent pipeline · Video only"
-        title="Video deepfake analyzer"
+        title="Video analyzer"
         description="Submit a video clip for face-focused frame scoring and temporal review. The result is a video-only finding with its own threshold, evidence and limitations."
       />
 
@@ -480,71 +528,57 @@ export function VideoWorkspace() {
         </Alert>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
-        <Card>
-          <CardHeader kicker="Step 1 · Evidence intake" title="Upload video" icon={Video} description="MP4, MOV or AVI. Files are stored privately and expire after the retention period." />
-          <div className="space-y-4 p-5">
-            <FileDropzone
-              accept=".mp4,.mov,.avi"
-              hint="Maximum 50 MB. Sampling is capped by server configuration (first 30 seconds are analyzed for the default model; see model metadata)."
-              file={file}
-              onFile={setFile}
-              disabled={!canAnalyze || busy}
-              label="Select video file"
-            />
-            {actionError && (
-              <Alert tone="danger" title="Could not start the analysis">
-                {actionError}
-              </Alert>
-            )}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button icon={Play} onClick={() => void startAnalysis()} loading={busy} disabled={!canAnalyze || !file}>
-                {busy ? 'Uploading and queuing…' : 'Upload & analyze'}
+      <Card>
+        <CardHeader kicker="Input" title="Upload video" icon={Video} description="MP4, MOV or AVI · maximum 50 MB. Sampling is capped by server configuration; the default model analyzes the first 30 seconds." />
+        <div className="space-y-2.5 p-3">
+          <FileDropzone
+            accept=".mp4,.mov,.avi"
+            file={file}
+            onFile={setFile}
+            disabled={!canAnalyze || busy}
+            label="Select video file"
+          />
+          {actionError && (
+            <Alert tone="danger" title="Could not start the analysis">
+              {actionError}
+            </Alert>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon={Play} onClick={() => void startAnalysis()} loading={busy} disabled={!canAnalyze || !file}>
+              {busy ? 'Uploading and queuing…' : 'Start analysis'}
+            </Button>
+            {(file || job) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setFile(null);
+                  setActionError(null);
+                  reset();
+                  setSearchParams({});
+                }}
+              >
+                Clear workspace
               </Button>
-              {(file || job) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => {
-                    setFile(null);
-                    setActionError(null);
-                    reset();
-                    setSearchParams({});
-                  }}
-                >
-                  Clear workspace
-                </Button>
-              )}
-            </div>
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              Video is accepted only if its extension and container signature match a supported format. A video with too few detectable faces returns INCONCLUSIVE instead of a guess.
-            </p>
+            )}
           </div>
-        </Card>
-
-        <Card>
-          <CardHeader kicker="Step 2 · Processing" title="How the video is examined" icon={ListChecks} description="The pipeline focuses on faces because most face-swap and reenactment manipulations are local to the face region." />
-          <div className="p-5">
-            <ol className="space-y-3">
+          <details className="border-t border-slate-800 pt-2 text-xs text-slate-500">
+            <summary className="cursor-pointer select-none text-slate-400">How the video is examined</summary>
+            <ol className="mt-2 grid gap-1.5 sm:grid-cols-2">
               {STEPS.map((step, index) => (
-                <li key={step} className="flex items-start gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-800/60 font-mono text-[10px] text-violet-200">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="pt-0.5 text-xs leading-relaxed text-slate-300">{step}</span>
+                <li key={step} className="flex items-start gap-2">
+                  <span className="font-mono text-[10px] text-slate-600">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="text-[11px] leading-relaxed text-slate-400">{step}</span>
                 </li>
               ))}
             </ol>
-            <div className="mt-4 rounded-xl border border-slate-800 bg-ink-950/40 p-3.5">
-              <p className="text-xs leading-relaxed text-slate-400">
-                <span className="font-medium text-slate-200">No merged score.</span> A video with genuine-looking frames does not prove the speaker is who they claim to be.
-                Verify identity separately with a trusted channel.
-              </p>
-            </div>
-          </div>
-        </Card>
-      </div>
+            <p className="mt-2 text-[11px] leading-relaxed">
+              No merged score. A video with genuine-looking frames does not prove the speaker is who they claim to be. A clip with too few detectable faces returns INCONCLUSIVE.
+            </p>
+          </details>
+        </div>
+      </Card>
 
       {loading && !job && <LoadingPanel label="Loading analysis job…" />}
 
@@ -575,8 +609,8 @@ export function VideoWorkspace() {
           title="No video result in the workspace yet"
           description="Upload a clip above and start an analysis. The independent finding, face-frame timeline, evidence images and temporal review will appear here. You can reopen past jobs from Investigation history."
           action={
-            <Link to="/history" className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200">
-              Open investigation history <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            <Link to="/" className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200">
+              Open dashboard <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Link>
           }
         />

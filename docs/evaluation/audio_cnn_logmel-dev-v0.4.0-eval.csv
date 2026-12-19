@@ -1,0 +1,25 @@
+dataset,split,metric,value,threshold,samples
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,samples,94,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,threshold,0.596076,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,accuracy,0.93617,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,precision,0.945946,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,recall,0.897436,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,f1,0.921053,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,far,0.036364,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,frr,0.102564,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,roc_auc,0.955245,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,average_precision,0.955173,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,eer,0.074825,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),validation,eer_threshold,0.577404,0.596076,94
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,samples,97,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,threshold,0.596076,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,accuracy,0.56701,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,precision,0.428571,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,recall,0.705882,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,f1,0.533333,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,far,0.507937,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,frr,0.294118,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,roc_auc,0.598506,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,average_precision,0.371339,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,eer,0.389589,0.596076,97
+LibriSpeech validation subset + Piper TTS (dev calibration corpus),test,eer_threshold,0.648108,0.596076,97

@@ -28,7 +28,8 @@ Screenshots were captured from the running app with the development models and f
   - `rawnet2`, `efficientnet_b0`, `cnn_lstm`: architecture code and training entry points exist, but weights are **not installed** and the API reports `NOT_AVAILABLE` for them.
 - **Realtime**: WebSocket endpoints `/api/v1/realtime/audio` and `/api/v1/realtime/video` with explicit consent, in-memory provisional results, no frame or audio storage.
 - **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Recharts — 12 routes: dashboard, audio analyzer, video analyzer, live realtime monitor, verification workspace, history, evidence, reports + report detail, models, settings, login/register, not found.
-- **Tests**: 37 pytest tests (unit, API, WebSocket, real ML inference) and 21 Vitest tests.
+- **Tests**: 51 pytest tests (unit, API, WebSocket, real ML inference, manifest adapters and benchmark calibration) and 21 Vitest tests.
+- **Benchmark evaluation path**: manifest adapters for ASVspoof 2019 LA, ASVspoof 2021 LA/DF, WaveFake, FaceForensics++ (official pair splits + face-crop extraction), Celeb-DF v2 and DFDC; leakage checks; and an evaluation runner that fits temperature/thresholds on the `val` split only and records test metrics honestly. Datasets are not included and no benchmark metrics exist yet. See [docs/BENCHMARK_PROTOCOL.md](docs/BENCHMARK_PROTOCOL.md).
 - **Deployment**: multi-stage Dockerfiles, `docker-compose.yml` (PostgreSQL, Redis, API, Celery worker, Celery beat, nginx TLS reverse proxy), GitHub Actions CI, backup guidance in [docs/DEMO.md](docs/DEMO.md).
 
 ## Quick start (local development)
@@ -113,7 +114,27 @@ Then open `https://localhost` (accept the self-signed certificate for local test
 - `beat`: daily cleanup of expired media and evidence (also runnable as `scripts/cleanup_expired.py`).
 - `postgres`, `redis`: private internal network, persistent volumes `pgdata`, `redisdata`; uploaded media and evidence live in the `private_storage` volume.
 
-> **Verification note**: Docker is not installed in the development environment used to build this repository. The Dockerfiles, compose file and nginx template were written but not executed there. Run `docker compose config` and `docker compose up --build` on a host with Docker before relying on them, and replace the self-signed certificate with a trusted certificate.
+> **Verification note**: Docker is not installed in the development environment used to build this repository. The compose file was validated with `docker compose config`, but the containers were not built or started there. Run `docker compose up --build` on a host with Docker before relying on them, and replace the self-signed certificate with a trusted certificate.
+
+## Real benchmark evaluation path (datasets not included)
+
+The real datasets are not redistributed here and none is installed in this workspace, so no benchmark metrics are recorded yet. On a host with a licensed copy:
+
+```bash
+# 1. Build a validated manifest (repeat with the adapter for your dataset; see docs/BENCHMARK_PROTOCOL.md)
+.venv/bin/python -m ml.shared.datasets.prepare asvspoof2019-la --raw-root /data/ASVspoof2019 --out datasets/manifests/asvspoof2019_la.jsonl
+.venv/bin/python -m ml.shared.datasets.prepare ffpp --raw-root /data/FaceForensics++ --out datasets/manifests/ffpp.jsonl
+
+# 2. Retrain on the train split (val loss selects the checkpoint, val scores set thresholds) and deploy to production artifacts
+.venv/bin/python -m ml.audio.training.train_audio --manifest datasets/manifests/asvspoof2019_la.jsonl --arch cnn_logmel --epochs 12 --version asvspoof-cnn-v1.0.0 --dataset-name "ASVspoof 2019 LA" --dataset-kind benchmark --artifact-root ml/artifacts/production
+.venv/bin/python -m ml.video.training.train_video --manifest datasets/manifests/ffpp.jsonl --arch xception --image-size 160 --epochs 8 --version ffpp-xception-v1.0.0 --dataset-name "FaceForensics++ c23" --dataset-kind benchmark --artifact-root ml/artifacts/production
+
+# 3. Calibrate on val only, score test once with frozen thresholds, write an evaluation record
+.venv/bin/python -m ml.shared.evaluation.benchmark --media-type audio --arch aasist --manifest datasets/manifests/asvspoof2019_la.jsonl --out ml/artifacts/evaluations/asvspoof2019_la_aasist.json
+.venv/bin/python -m ml.shared.evaluation.benchmark --media-type video --arch xception --manifest datasets/manifests/ffpp.jsonl --out ml/artifacts/evaluations/ffpp_xception.json
+```
+
+Rules enforced by the code: no `source_id` or `video_id` may cross splits; tests are never scored on `train`; temperature and thresholds come from `val` only; ASVspoof 2021 (test-only) requires a frozen validation calibration with `--calibration-json`; all test metrics are recorded as observed, including poor results, with per-attack breakdown, exclusion counts, hashes, versions and command line. Raw data and extracted faces stay out of Git. The full layout and dataset-specific split policies are in [docs/BENCHMARK_PROTOCOL.md](docs/BENCHMARK_PROTOCOL.md).
 
 ## Models and honest evaluation status
 
@@ -155,6 +176,7 @@ docker/             backend/frontend Dockerfiles and nginx TLS template
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Model evaluation](docs/MODEL_EVALUATION.md)
+- [Benchmark protocol](docs/BENCHMARK_PROTOCOL.md)
 - [Datasets and corpora](docs/DATASETS.md)
 - [Security](docs/SECURITY.md)
 - [Demo guide](docs/DEMO.md)

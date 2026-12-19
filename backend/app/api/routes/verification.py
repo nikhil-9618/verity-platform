@@ -12,7 +12,6 @@ from app.models.entities import TrustedIdentity, User, VerificationSession
 from app.schemas.verification import TrustedIdentityCreate, VerificationEventRequest, VerificationSessionCreate
 from app.security.rate_limit import enforce_rate_limit
 from app.services.audit import write_audit
-from app.services.result_serializer import report_id_for_job  # noqa: F401
 from app.services.verification_service import (
     VerificationError,
     confirm_callback,

@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 import jwt
@@ -13,11 +13,10 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 
 from app.core.config import settings
-from app.core.timeutil import in_days, in_seconds, utcnow
+from app.core.timeutil import in_days, utcnow
 
 # Argon2id parameters (memory in KiB).
 _hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4, hash_len=32, salt_len=16)
-SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 @dataclass

@@ -16,6 +16,7 @@ Benchmark (after license access):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
+import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 
 from ml.shared.evaluation.metrics import calibrate_thresholds, compute_metrics, fit_temperature, score_from_logits
@@ -40,6 +42,21 @@ def set_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def binary_ce_with_smoothing(out: torch.Tensor, targets: torch.Tensor, smoothing: float) -> torch.Tensor:
+    """Binary cross-entropy on the fake-vs-genuine logit with soft labels and smoothing."""
+    logit = out[:, 1]
+    target = targets.float() * (1.0 - smoothing) + 0.5 * smoothing
+    return F.binary_cross_entropy_with_logits(logit, target)
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def load_manifest(path: Path, allow_single_source_dev: bool) -> list[dict]:
@@ -178,35 +195,57 @@ def train(args: argparse.Namespace) -> dict:
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, sampler=sampler)
     val_loader = DataLoader(val_ds, batch_size=16, shuffle=False)
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
-    criterion = torch.nn.CrossEntropyLoss()
-    best_val = float("inf")
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    best_auc = -1.0
+    best_epoch = 0
     best_state = None
+    stale_epochs = 0
     history: list[dict] = []
     for epoch in range(1, args.epochs + 1):
         model.train()
         total_loss, seen = 0.0, 0
         for x, y in train_loader:
             optimizer.zero_grad()
+            y_soft = y.float()
+            if args.mixup_alpha > 0:
+                lam = float(np.random.beta(args.mixup_alpha, args.mixup_alpha))
+                perm = torch.randperm(x.size(0))
+                x = lam * x + (1.0 - lam) * x[perm]
+                y_soft = lam * y_soft + (1.0 - lam) * y_soft[perm]
             out = model(x)
-            loss = criterion(out, y)
+            loss = binary_ce_with_smoothing(out, y_soft, args.label_smoothing)
             loss.backward()
             optimizer.step()
             total_loss += float(loss.item()) * len(y)
             seen += len(y)
         model.eval()
         val_loss, val_seen = 0.0, 0
+        val_labels_epoch: list[int] = []
+        val_logits_epoch: list[float] = []
         with torch.no_grad():
             for x, y in val_loader:
                 out = model(x)
-                val_loss += float(criterion(out, y).item()) * len(y)
+                val_loss += float(binary_ce_with_smoothing(out, y.float(), args.label_smoothing).item()) * len(y)
                 val_seen += len(y)
+                val_labels_epoch.extend(int(v) for v in y.cpu().numpy().tolist())
+                val_logits_epoch.extend(float(v) for v in out[:, 1].cpu().numpy().tolist())
         tr, va = total_loss / max(seen, 1), val_loss / max(val_seen, 1)
-        history.append({"epoch": epoch, "train_loss": round(tr, 5), "val_loss": round(va, 5)})
-        print(f"epoch {epoch:02d}/{args.epochs} train_loss={tr:.4f} val_loss={va:.4f}")
-        if va < best_val:
-            best_val = va
+        epoch_scores = score_from_logits(np.asarray(val_logits_epoch, dtype=float), 1.0)
+        y_epoch_video, scores_epoch_video = aggregate_by_video(val_rows, epoch_scores)
+        epoch_metrics = compute_metrics(y_epoch_video, scores_epoch_video, threshold=0.5)
+        val_auc = float(epoch_metrics["roc_auc"]) if epoch_metrics["roc_auc"] is not None else -1.0
+        history.append({"epoch": epoch, "train_loss": round(tr, 5), "val_loss": round(va, 5), "val_video_auc": round(val_auc, 5)})
+        print(f"epoch {epoch:02d}/{args.epochs} train_loss={tr:.4f} val_loss={va:.4f} val_video_auc={val_auc:.4f}")
+        if val_auc > best_auc + 1e-6:
+            best_auc = val_auc
+            best_epoch = epoch
+            stale_epochs = 0
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        else:
+            stale_epochs += 1
+            if args.patience > 0 and stale_epochs >= args.patience and epoch < args.epochs:
+                print(f"Early stopping at epoch {epoch}: validation video AUC did not improve for {args.patience} epochs.")
+                break
 
     assert best_state is not None
     model.load_state_dict(best_state)
@@ -242,6 +281,8 @@ def train(args: argparse.Namespace) -> dict:
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "dataset": args.dataset_name,
         "dataset_kind": args.dataset_kind,
+        "manifest_file": str(manifest_path),
+        "manifest_sha256": _sha256_file(manifest_path),
         "metrics_scope": (
             "Video-level metrics aggregate frame scores by median per video_id, matching deployed file analysis. "
             + (
@@ -269,7 +310,25 @@ def train(args: argparse.Namespace) -> dict:
         "score_is_calibrated_probability": False,
         "aggregation": "median of calibrated face-frame scores; minimum 3 face frames",
         "temporal_heuristics": {"score_jump_threshold": 0.45, "face_box_iou_threshold": 0.25},
-        "training": {"epochs": args.epochs, "batch_size": args.batch_size, "learning_rate": args.lr, "seed": args.seed, "history": history},
+        "training": {
+            "epochs": args.epochs,
+            "epochs_completed": len(history),
+            "best_epoch": best_epoch,
+            "batch_size": args.batch_size,
+            "optimizer": "AdamW",
+            "learning_rate": args.lr,
+            "weight_decay": args.weight_decay,
+            "loss": "binary_cross_entropy_with_label_smoothing",
+            "label_smoothing": args.label_smoothing,
+            "mixup_alpha": args.mixup_alpha,
+            "seed": args.seed,
+            "model_selection": "maximum_validation_video_roc_auc",
+            "early_stopping_patience": args.patience,
+            "transfer_learning": "from scratch; no ImageNet-pretrained weights were used in this workspace",
+            "aggregation_for_selection": "median frame score per video_id",
+            "augmentation": {"horizontal_flip_probability": 0.5, "gain": [0.92, 1.08], "gain_probability": 0.4, "mixup_alpha": args.mixup_alpha},
+            "history": history,
+        },
         "validation_metrics": val_video_metrics,
         "test_metrics": test_video_metrics,
         "frame_level_test_metrics": test_frame_metrics,
@@ -299,9 +358,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--image-size", type=int, default=160)
     parser.add_argument("--width-scale", type=float, default=0.25)
     parser.add_argument("--version", default="dev-v0.1.0")
-    parser.add_argument("--epochs", type=int, default=8)
+    parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=16)
-    parser.add_argument("--lr", type=float, default=7e-4)
+    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--weight-decay", type=float, default=1e-4)
+    parser.add_argument("--label-smoothing", type=float, default=0.05)
+    parser.add_argument("--mixup-alpha", type=float, default=0.2)
+    parser.add_argument("--patience", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--target-far", type=float, default=0.1)
     parser.add_argument("--target-frr", type=float, default=0.1)

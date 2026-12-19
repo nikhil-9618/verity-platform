@@ -1,0 +1,9 @@
+{
+  "architecture": "aasist",
+  "dataset": "ASVspoof 2019 LA (pretrained). Local calibration: LibriSpeech + Piper TTS development corpus.",
+  "dataset_kind": "pretrained_benchmark_checkpoint_dev_calibrated",
+  "manifest_sha256": null,
+  "media_type": "audio",
+  "model_version": "aasist-asvspoof2019la-official-dev-v0.1.0",
+  "status": "PRETRAINED_ASVSPOOF2019_LA_LOCAL_CALIBRATION"
+}

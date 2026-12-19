@@ -145,11 +145,27 @@ def refresh(
         _clear_refresh_cookie(response)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token is invalid or expired") from exc
     jti = str(claims.get("jti", ""))
-    user_id = int(claims.get("sub", "0"))
-    row = db.execute(select(RefreshToken).where(RefreshToken.jti == jti)).scalar_one_or_none()
+    try:
+        user_id = int(claims.get("sub", "0"))
+    except (TypeError, ValueError) as exc:
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token is invalid or expired") from exc
+    row = db.execute(select(RefreshToken).where(RefreshToken.jti == jti).with_for_update()).scalar_one_or_none()
     now = utcnow()
     expires_at = _as_utc(row.expires_at) if row else None
-    if row is None or row.revoked_at is not None or expires_at is None or expires_at <= now or row.user_id != user_id:
+    if row is not None and row.user_id == user_id and row.revoked_at is not None:
+        # Reuse of an already rotated or revoked token: revoke all active refresh sessions.
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        ip, ua = client_meta(request)
+        write_audit(db, "auth.refresh_reuse_detected", "user", user_id, user_id, {}, ip, ua)
+        db.commit()
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has been revoked or expired")
+    if row is None or expires_at is None or expires_at <= now or row.user_id != user_id:
         _clear_refresh_cookie(response)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token has been revoked or expired")
     user = db.get(User, user_id)
@@ -201,6 +217,7 @@ def change_password(
     user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
+    enforce_rate_limit(request, "password")
     if not verify_password(payload.current_password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
     problems = validate_password_strength(payload.new_password)

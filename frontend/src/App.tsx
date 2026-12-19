@@ -9,10 +9,7 @@ import { AudioAnalyzerPage } from './pages/AudioAnalyzerPage';
 import { VideoAnalyzerPage } from './pages/VideoAnalyzerPage';
 import { RealtimePage } from './pages/RealtimePage';
 import { VerificationPage } from './pages/VerificationPage';
-import { HistoryPage } from './pages/HistoryPage';
-import { EvidencePage } from './pages/EvidencePage';
 import { ReportsPage } from './pages/ReportsPage';
-import { ModelsPage } from './pages/ModelsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 function ProtectedRoute() {
@@ -43,12 +40,13 @@ export default function App() {
         <Route path="/video" element={<VideoAnalyzerPage />} />
         <Route path="/realtime" element={<RealtimePage />} />
         <Route path="/verification" element={<VerificationPage />} />
-        <Route path="/history" element={<HistoryPage />} />
-        <Route path="/evidence" element={<EvidencePage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/reports/:reportId" element={<ReportsPage />} />
-        <Route path="/models" element={<ModelsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        {/* Removed pages. Old links go to the page that now owns the capability. */}
+        <Route path="/history" element={<Navigate to="/?history=1" replace />} />
+        <Route path="/evidence" element={<Navigate to="/" replace />} />
+        <Route path="/models" element={<Navigate to="/settings?tab=models" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

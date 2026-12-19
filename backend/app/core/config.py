@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     MEDIA_URL_TTL_SECONDS: int = 300
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: str = "strict"
+    # Trust X-Real-IP from the bundled nginx proxy. Keep false when the API is exposed directly.
+    TRUST_PROXY_HEADERS: bool = False
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"
 
     DATABASE_URL: str = "sqlite:///./storage/app.db"

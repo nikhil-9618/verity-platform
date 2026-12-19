@@ -29,7 +29,7 @@ from ml.audio.features.features import (
 from ml.audio.models.aasist import Model as AASISTNet
 from ml.audio.models.cnn_logmel import AudioCNN
 from ml.audio.models.rawnet2 import RawNet2
-from ml.audio.preprocessing.audio_io import AudioDecodeError, decode_audio, normalize_waveform
+from ml.audio.preprocessing.audio_io import decode_audio, normalize_waveform
 from ml.shared.inference.common import (
     AUDIO_LIMITATIONS,
     ModelNotAvailable,

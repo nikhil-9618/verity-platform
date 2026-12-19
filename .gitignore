@@ -37,7 +37,7 @@ datasets/raw/
 datasets/dev_calibration/
 datasets/audio/
 datasets/video/
-datasets/manifests/*.jsonl
+datasets/manifests/
 
 # Model artifacts larger than the tiny dev checkpoints
 ml/artifacts/production/
@@ -48,3 +48,26 @@ ml/artifacts/production/
 Thumbs.db
 .idea/
 .vscode/
+
+# Android build outputs and local configuration
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/release/
+android/app/debug/
+android/captures/
+.ExternalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.keystore
+*.jks
+
+# Exported TFLite asset (generated locally from the checkpoint; see android/README.md)
+android/app/src/main/assets/audio_cnn.tflite

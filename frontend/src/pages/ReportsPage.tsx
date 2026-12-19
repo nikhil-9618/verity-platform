@@ -226,11 +226,13 @@ function ReportDetail({ reportId }: { reportId: string }) {
         </Alert>
       )}
 
-      <Alert tone="warning" title="Report disclaimer">
-        {report.disclaimer}
-      </Alert>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <article className="min-w-0 space-y-4 rounded border border-slate-800 bg-ink-900 p-4">
+          <Alert tone="warning" title="Report disclaimer">
+            {report.disclaimer}
+          </Alert>
 
-      <Card>
+          <Card>
         <CardHeader kicker="Report identity" title="Case metadata" icon={FileText} />
         <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <KeyValue label="Report ID" value={report.report_id} mono />
@@ -381,7 +383,6 @@ function ReportDetail({ reportId }: { reportId: string }) {
         </div>
       </section>
 
-      <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
         <Card>
           <CardHeader
             kicker="Evidence register"
@@ -428,8 +429,9 @@ function ReportDetail({ reportId }: { reportId: string }) {
             )}
           </div>
         </Card>
+        </article>
 
-        <div className="space-y-5">
+        <aside className="min-w-0 space-y-4">
           <Card>
             <CardHeader kicker="Model provenance" title="Models used in this report" icon={ShieldAlert} />
             <div className="space-y-3 p-5">
@@ -472,7 +474,7 @@ function ReportDetail({ reportId }: { reportId: string }) {
               ))}
             </ul>
           </Card>
-        </div>
+        </aside>
       </div>
 
       {report.linked_verification_sessions.length > 0 && (

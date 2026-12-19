@@ -63,7 +63,7 @@ export function FileDropzone({
           handleCandidate(event.dataTransfer.files?.[0] ?? null);
         }}
         className={cn(
-          'rounded-xl border border-dashed p-5 transition',
+          'rounded-sm border border-dashed p-2.5 transition-colors duration-100',
           dragging ? 'border-cyan-300 bg-cyan-400/10' : 'border-slate-700 bg-ink-950/40',
           disabled && 'opacity-60',
         )}
@@ -82,11 +82,11 @@ export function FileDropzone({
         />
         {file ? (
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
-              <FileText className="h-5 w-5" aria-hidden />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+              <FileText className="h-4 w-4" aria-hidden />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-white" title={file.name}>
+              <p className="truncate text-[13px] font-medium text-white" title={file.name}>
                 {file.name}
               </p>
               <p className="mt-0.5 font-mono text-[11px] text-slate-400">
@@ -103,15 +103,15 @@ export function FileDropzone({
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-2 text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/60 text-slate-300">
-              <Upload className="h-5 w-5" aria-hidden />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-slate-700 bg-ink-850 text-slate-400">
+              <Upload className="h-4 w-4" aria-hidden />
             </div>
-            <p className="text-sm text-slate-300">Drag and drop a file here, or browse.</p>
+            <p className="text-xs text-slate-300">Drag a file here or select one.</p>
             <Button size="sm" variant="secondary" icon={Upload} disabled={disabled} onClick={() => inputRef.current?.click()}>
               {label}
             </Button>
-            <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{accept.replace(/,/g, ' · ')}</p>
+            <p className="ml-auto font-mono text-[10px] text-slate-500">{accept.replace(/,/g, ' · ')}</p>
           </div>
         )}
       </div>

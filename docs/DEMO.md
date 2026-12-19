@@ -74,7 +74,7 @@ The verification page also lists session events with timestamps and outcomes. No
 - **Settings**: profile, password change (revokes sessions), delete media, recent audit activity; for admins: role list/change and **Verify audit chain**.
 - Deleting media removes the stored file, database record and evidence directory as designed. Retention cleanup can also be run manually: `.venv/bin/python scripts/cleanup_expired.py`.
 
-## 8. Docker profile (not executed in development)
+## 8. Docker profile (not started in development)
 
 If you have Docker on your machine:
 
@@ -87,7 +87,7 @@ docker compose ps
 docker compose logs api --tail 50
 ```
 
-Then open `https://localhost`. Run a fixture analysis to confirm that the Celery worker processes the job and that media persists in the `private_storage` volume. This path was prepared but not run in the development sandbox because Docker was unavailable there.
+Then open `https://localhost`. Run a fixture analysis to confirm that the Celery worker processes the job and that media persists in the `private_storage` volume. The compose file was validated with `docker compose config` but not started in the development sandbox because Docker was unavailable there.
 
 ## Backup and restore (production)
 

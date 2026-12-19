@@ -12,10 +12,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.core.timeutil import iso, utcnow
-from app.models.entities import AnalysisJob, AudioResult, EvidenceItem, Report, VerificationEvent, VerificationSession, VideoResult
+from app.models.entities import AnalysisJob, AudioResult, EvidenceItem, Report, VerificationSession, VideoResult
 from app.services.communication_rules import VERIFICATION_LIMITATIONS
-from app.services.result_serializer import report_id_for_job
-from app.services.verification_service import serialize_event, session_detail
+from app.services.verification_service import session_detail
 
 REPORT_DISCLAIMER = (
     "This report records model outputs, extracted evidence and user verification events. It is not proof of "

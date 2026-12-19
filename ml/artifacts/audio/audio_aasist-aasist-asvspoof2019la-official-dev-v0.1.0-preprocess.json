@@ -1,0 +1,23 @@
+{
+  "aggregation": null,
+  "architecture": "aasist",
+  "input": {
+    "hop_samples": 32000,
+    "hop_seconds": 2.0,
+    "sample_rate": 16000,
+    "samples": 64600,
+    "score_direction": "manipulated logit = -(bona fide logit)",
+    "tile_pad": true,
+    "type": "raw_waveform",
+    "window_samples": 64600,
+    "window_seconds": 4.0375
+  },
+  "media_type": "audio",
+  "model_version": "aasist-asvspoof2019la-official-dev-v0.1.0",
+  "preprocess": null,
+  "window_calibration": {
+    "hop_samples": 32000,
+    "samples": 64600,
+    "seconds": 4.0375
+  }
+}

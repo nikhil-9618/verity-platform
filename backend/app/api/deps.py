@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session as DBSession
 
+from app.core.net import client_ip
 from app.core.security import TokenError, decode_token
 from app.database.session import get_db
 from app.models.entities import User
@@ -62,5 +63,4 @@ require_admin = require_roles("ADMIN")
 
 
 def client_meta(request: Request) -> tuple[str, str | None]:
-    ip = request.client.host if request.client else None
-    return ip or "unknown", request.headers.get("user-agent")
+    return client_ip(request), request.headers.get("user-agent")

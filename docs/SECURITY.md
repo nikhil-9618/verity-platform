@@ -5,7 +5,7 @@
 - Passwords are hashed with Argon2id (`time_cost=3`, `memory_cost=65536 KiB`, `parallelism=4`, 32-byte hash, 16-byte salt). The policy requires at least 12 characters with upper case, lower case and a digit.
 - Login returns a short-lived JWT access token (15 minutes by default). The browser keeps it in memory only.
 - The refresh token is stored in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth` (and `Secure` in production). Refresh tokens are tracked in `refresh_tokens` by `jti`.
-- Refresh rotates the token. Reusing an already rotated/revoked refresh token is rejected and the token family is revoked.
+- Refresh rotates the token. Reusing an already rotated/revoked refresh token is rejected and all active refresh tokens for that user are revoked.
 - Logout revokes the refresh token. Password changes and role changes increment `users.token_version`, so existing access and refresh tokens stop working.
 - Emails are normalized (trim + lower case). Duplicate registration returns 409.
 - Failed login returns a generic 401. No password hashes or refresh token values are returned in API payloads.
@@ -19,11 +19,11 @@
 
 ## Upload and storage security
 
-- Upload validation: allowed extensions (audio/video), declared MIME check, magic byte checks, size limit (50 MB default), and real metadata decoding (soundfile/ffmpeg or OpenCV). Empty or undecodable files are rejected.
+- Upload validation: declared media type (`AUDIO`/`VIDEO`), allowed extensions, magic byte checks, size limit (50 MB default), and real metadata decoding (soundfile/ffmpeg or OpenCV). Empty or undecodable files are rejected.
 - Stored names are random UUIDs with validated extensions; original names are kept only as metadata.
 - SHA-256 of every stored file is recorded.
 - All paths are resolved under the private `STORAGE_ROOT`; any path that escapes it raises `StorageError`. Job references used in evidence paths are restricted to alphanumeric characters and hyphens.
-- Files are private. The API serves media/images/evidence only through short-lived (300 s default) signed tokens bound to the resource type and ID. The route also requires a valid access token and ownership check. Tampered or expired tokens return 401.
+- Files are private. The API serves media/images/evidence only through short-lived (300 s default) signed tokens bound to the resource type, resource ID and owner. Media routes also accept a Bearer access token; evidence artifacts require a signed link. Tampered or expired tokens return 401.
 - Evidence artifacts are JPEG/PNG renderings (spectrograms, face crops, timelines), not executable content. Responses set `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 - Media and evidence can be deleted by the owner (`DELETE /api/v1/media/{id}`) or automatically after the retention period by the cleanup task (default 30 days, `MEDIA_RETENTION_DAYS`). Cleanup records `media.deleted_retention` audit entries and removes both media files and evidence directories.
 
@@ -50,7 +50,7 @@
 
 - Rate limiting uses Redis (`INCR` + expiry per window) when reachable and falls back to an in-memory limiter. Defaults: 240 API requests/min and 20 auth requests/min per client IP. Exceeding a limit returns 429 with `Retry-After`.
 - Authenticated requests also have per-user limits on security-sensitive endpoints (`enforce_rate_limit` in routes).
-- Behind a reverse proxy, `client_ip` uses the socket peer address (`request.client.host`). If the API is exposed directly, configure trusted proxies / forwarded headers consistently before relying on IP limits.
+- `client_ip` uses the socket peer address by default. When `TRUST_PROXY_HEADERS=true`, it trusts the valid `X-Real-IP` header set by the bundled nginx proxy. Compose enables this because the API is not published to the host; keep it `false` when the API is directly reachable.
 - Responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cache-Control: no-store` on API responses and HSTS in production. Nginx adds TLS 1.2/1.3, HSTS and a restrictive Content-Security-Policy in front of the SPA and API.
 - CORS origins are an explicit allowlist (`CORS_ORIGINS`); development defaults include local Vite/LAN origins.
 
@@ -60,11 +60,11 @@ When `ENVIRONMENT=production`, startup refuses:
 - a missing, short or placeholder `SECRET_KEY`,
 - a SQLite `DATABASE_URL`.
 
-Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, PostgreSQL, Redis, Celery and sets `AUTO_CREATE_TABLES=false` (migrations run via `alembic upgrade head`). `SECRET_KEY` and `POSTGRES_PASSWORD` are required Compose substitutions and must be set in `.env`.
+Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEADERS=true`, PostgreSQL, Redis, Celery and sets `AUTO_CREATE_TABLES=false` (migrations run via `alembic upgrade head`). `SECRET_KEY` and `POSTGRES_PASSWORD` are required Compose substitutions and must be set in `.env`.
 
 ## Known gaps and hardening recommendations
 
-- Docker Compose was not executed in the development environment (Docker unavailable). Validate `docker compose config` and a full start on a Docker host.
+- Docker Compose was not started in the development environment (Docker unavailable). The compose file validates with `docker compose config`, but a full start on a Docker host is still required.
 - TLS certificates in the demo are self-signed. Use a trusted certificate and keep `certs/server.key` secret.
 - Redis has no password in the default Compose network. It is not published to the host, but add `requirepass`/ACL and TLS for multi-host deployments.
 - Local storage is a filesystem volume. For horizontal scaling or object storage, replace `StorageService` with an S3-compatible driver while keeping the signed-token flow.

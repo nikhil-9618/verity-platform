@@ -1,0 +1,105 @@
+{
+  "architecture": "cnn_logmel",
+  "batch_size": 16,
+  "dataset": "LibriSpeech validation subset + Piper TTS (dev calibration corpus)",
+  "dataset_kind": "development_calibration",
+  "epochs": 18,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.62007,
+      "val_loss": 0.44558
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.43281,
+      "val_loss": 0.28242
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.35815,
+      "val_loss": 0.31769
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.28093,
+      "val_loss": 0.20272
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.24329,
+      "val_loss": 0.22061
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.23799,
+      "val_loss": 0.40337
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.19196,
+      "val_loss": 0.92115
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.21811,
+      "val_loss": 0.3918
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.26615,
+      "val_loss": 0.47917
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.2211,
+      "val_loss": 0.41402
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.15015,
+      "val_loss": 0.79345
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.14471,
+      "val_loss": 0.19097
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.15507,
+      "val_loss": 0.37373
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.12328,
+      "val_loss": 0.20595
+    },
+    {
+      "epoch": 15,
+      "train_loss": 0.11035,
+      "val_loss": 0.43729
+    },
+    {
+      "epoch": 16,
+      "train_loss": 0.12328,
+      "val_loss": 0.44477
+    },
+    {
+      "epoch": 17,
+      "train_loss": 0.10505,
+      "val_loss": 0.30807
+    },
+    {
+      "epoch": 18,
+      "train_loss": 0.09912,
+      "val_loss": 0.86734
+    }
+  ],
+  "learning_rate": 0.0005,
+  "manifest_sha256": null,
+  "media_type": "audio",
+  "model_version": "dev-v0.3.0",
+  "seed": 42,
+  "status": "DEVELOPMENT_CALIBRATION_ONLY"
+}

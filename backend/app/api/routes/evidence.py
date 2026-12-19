@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
 
 from app.api.deps import get_current_user
+from app.core.net import client_ip
 from app.core.security import TokenError, decode_file_token
 from app.database.session import get_db
 from app.models.entities import AnalysisJob, EvidenceItem, User
@@ -63,7 +64,7 @@ def get_evidence_content(evidence_id: int, request: Request, token: str | None =
     if not path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence artifact is unavailable")
     media_type = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
-    ip = request.client.host if request and request.client else None
+    ip = client_ip(request)
     write_audit(db, "evidence.accessed", "evidence_item", item.id, item.owner_id, {"job_id": item.job_id}, ip, request.headers.get("user-agent") if request else None)
     db.commit()
     return FileResponse(path, media_type=media_type, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

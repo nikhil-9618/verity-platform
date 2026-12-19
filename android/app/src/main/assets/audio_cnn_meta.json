@@ -1,0 +1,59 @@
+{
+  "architecture": "cnn_logmel",
+  "model_version": "dev-v0.4.0",
+  "status": "DEVELOPMENT_CALIBRATION_ONLY",
+  "dataset": "LibriSpeech validation subset + Piper TTS (dev calibration corpus)",
+  "dataset_kind": "development_calibration",
+  "score_is_calibrated_probability": false,
+  "threshold_low": 0.408301,
+  "threshold_high": 0.596076,
+  "temperature": 0.500076,
+  "input": {
+    "name": "log_mel",
+    "shape": [
+      1,
+      64,
+      201
+    ],
+    "dtype": "float32",
+    "n_mels": 64,
+    "frames": 201,
+    "segment_seconds": 2.0,
+    "sample_rate": 16000,
+    "n_fft": 512,
+    "win_length": 400,
+    "hop_length": 160,
+    "f_min": 20.0,
+    "f_max": 7600.0,
+    "mel_scale": "htk",
+    "window": "hann_periodic_centered_in_512",
+    "power": 2.0,
+    "db_top_db": 80.0,
+    "db_amin": 1e-10,
+    "waveform_normalization": "remove mean, divide by peak, multiply by 0.95 when peak > 1e-6",
+    "graph_normalization": "per-sample (x - mean) / max(std_unbiased, 1e-5) inside TFLite graph"
+  },
+  "output": {
+    "name": "logits",
+    "shape": [
+      1,
+      2
+    ],
+    "classes": [
+      "genuine",
+      "manipulated"
+    ]
+  },
+  "tflite_sha256": "58676f200d4781c7b35f16c956d353dec342df9345b1a735daf9629c6249ec17",
+  "tflite_size_bytes": 394352,
+  "source_checkpoint": "audio_cnn_logmel.pt",
+  "source_checkpoint_sha256": "e9080a9ce1626b1084bc065d73220e82a5389ab9eeff5ec9e65fcf722e0972b1",
+  "tensorflow_version": "2.19.0",
+  "torch_version": "2.5.1+cpu",
+  "parity": {
+    "random_synthetic_max_abs_logit_diff": 8.34e-07,
+    "waveform_feature_max_abs_logit_diff": 2.38e-07,
+    "tolerance": 0.001
+  },
+  "note": "Provisional on-device screening model only. It is a development calibration checkpoint, not a benchmark result. Backend analysis is required for a final classification."
+}

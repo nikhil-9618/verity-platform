@@ -1,0 +1,20 @@
+{
+  "aggregation": null,
+  "architecture": "cnn_logmel",
+  "input": {
+    "channels": [
+      16,
+      32,
+      64,
+      128
+    ],
+    "n_mels": 64,
+    "sample_rate": 16000,
+    "type": "log_mel",
+    "win_seconds": 2.0
+  },
+  "media_type": "audio",
+  "model_version": "dev-v0.3.0",
+  "preprocess": null,
+  "window_calibration": null
+}

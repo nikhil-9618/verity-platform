@@ -8,6 +8,7 @@ from collections import defaultdict, deque
 from fastapi import HTTPException, Request, status
 
 from app.core.config import settings
+from app.core.net import client_ip
 
 
 class MemoryRateLimiter:
@@ -68,10 +69,6 @@ def allow_request(key: str, limit: int, window_seconds: int = 60) -> tuple[bool,
         except Exception:
             pass
     return _memory.allow(key, limit, window_seconds)
-
-
-def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
 
 
 def enforce_rate_limit(request: Request, scope: str, limit: int | None = None, window_seconds: int = 60) -> None:

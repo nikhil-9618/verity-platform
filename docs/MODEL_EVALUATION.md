@@ -55,9 +55,18 @@ Observed on the demo fixture: `real_speech.wav` produced score 0.5026 → `INCON
 - Video `efficientnet_b0`, `cnn_lstm`: wrappers exist; no checkpoints in `ml/artifacts/`.
 - Datasets: `asvspoof2019`, `asvspoof2021`, `wavefake`, `faceforensics++`, `celeb-df`, `dfdc`, `wilddeepfake`.
 
-## How to recalibrate on real data
+## How to evaluate and recalibrate on real data
 
-1. Obtain licensed access to the target datasets. Do not commit raw data.
-2. Place evaluation data outside version control and follow the split policy in metadata (`source-disjoint`, `video_id-disjoint`).
-3. Use `ml/shared/evaluation/metrics.py` and the training scripts under `ml/audio/training/` and `ml/video/training/` to fit temperature and thresholds on a validation split only. Report test metrics separately and include calibration dataset, size, FAR/FRR targets and per-source results.
-4. Update `ml/artifacts/*.metadata.json` (status, dataset, calibration, limitations) and run `scripts/verify_installation.py` and the test suite. Never label development calibration metrics as production accuracy.
+The tooling for real datasets is implemented and tested, but **no real benchmark dataset is installed and no benchmark metric is recorded yet**. Raw data is never committed. The complete protocol, expected folder layouts and commands are in [BENCHMARK_PROTOCOL.md](BENCHMARK_PROTOCOL.md). In short:
+
+1. Obtain licensed access to the target dataset and build a manifest with `python -m ml.shared.datasets.prepare <asvspoof2019-la|asvspoof2021|wavefake|ffpp|celebdff|dfdc> --raw-root ... --out datasets/manifests/<name>.jsonl`. The adapter enforces speaker/identity/video-disjoint splits and writes a `.meta.json` with the split policy and hashes.
+2. Retrain (audio `cnn_logmel`/`rawnet2`, video `xception`/`efficientnet_b0`) with the existing training scripts and `--dataset-kind benchmark --artifact-root ml/artifacts/production`. Training selects on val loss and fits temperature/thresholds on val only.
+3. Run `python -m ml.shared.evaluation.benchmark --media-type audio|video --arch <arch> --manifest ... --out ml/artifacts/evaluations/<name>.json`. It fits temperature and thresholds on the `val` split only, scores `test` once with that frozen calibration, records all metrics as observed (plus per-attack and exclusion counts), and stores hashes, versions and the command line. ASVspoof 2021 manifests are test-only and require `--calibration-json` from an ASVspoof 2019 validation run.
+4. Commit evaluation records (not raw data or manifests). Optionally pass `--update-metadata` to make a validated calibration active in the API; this changes the model status to `BENCHMARK_CALIBRATED` and appends a limitation note.
+5. Never label development calibration metrics as benchmark or production accuracy.
+
+The official AASIST checkpoint is not retrained by this repository; it is recalibrated and evaluated through step 3. Retraining applies to the repository's trainable audio baselines and video frame classifiers.
+
+## Latest development fallback training run
+
+A later run updated the training scripts to use binary cross-entropy with label smoothing, AdamW at learning rate 1e-4, validation-EER selection with early stopping for audio, Mixup alpha 0.2 and validation video-AUC selection for video. It trained CNN Log-Mel (`dev-v0.4.0`), Xception (`dev-v0.2.0`) and EfficientNet-B0 (`dev-v0.1.0`) on the same development fallback corpora under `ml/artifacts/production/`. These are still development-calibration results, not benchmark results. RawNet2 was not trained because CPU training was infeasible, and ASVspoof, WaveFake, In-the-Wild, FaceForensics++ and Celeb-DF remain unavailable. See [TRAINING_REPORT.md](TRAINING_REPORT.md) for measured metrics, exported configs/CSVs and missing dependencies.

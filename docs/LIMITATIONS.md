@@ -34,9 +34,10 @@
 
 ## Data and evaluation limits
 
-- ASVspoof 2019/2021, WaveFake, FaceForensics++, Celeb-DF, DFDC and WildDeepfake were unavailable. All metrics in the repository are development calibration results on tiny source-disjoint or video-disjoint corpora, except the cited upstream AASIST model-card numbers.
+- ASVspoof 2019/2021, WaveFake, FaceForensics++, Celeb-DF, DFDC and WildDeepfake were unavailable. All metrics in the repository are development calibration results on tiny source-disjoint or video-disjoint corpora, except the cited upstream AASIST model-card numbers. Manifest adapters and a validation-only evaluation runner for the real datasets are now included (see [BENCHMARK_PROTOCOL.md](BENCHMARK_PROTOCOL.md)), but no real dataset has been processed yet and no benchmark metric is recorded.
 - No metric on this system is a production accuracy estimate. Thresholds must be recalibrated on representative deployment data with a documented validation split.
 - The local audio corpus uses LibriSpeech validation audio and Piper TTS voices. Different speakers, languages, codecs and synthesis systems are not represented.
+- Dataset adapters depend on each dataset's documented folder layout and metadata format. If a local copy differs (renamed folders, partial download), the adapter fails with an explicit error; fix the layout or extend the adapter and add a test.
 
 ## Operational and security limitations
 

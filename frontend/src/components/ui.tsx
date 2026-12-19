@@ -63,13 +63,13 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex max-w-full items-center gap-1.5 truncate rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.09em]',
+        'inline-flex max-w-full items-center gap-1.5 truncate rounded-sm border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.04em]',
         toneFor(tone ?? value),
         className,
       )}
       title={label ?? value}
     >
-      {dot && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden />}
+      {dot && <span className="h-1.5 w-1.5 shrink-0 rounded-[1px] bg-current" aria-hidden />}
       <span className="truncate">{label ?? value.replace(/_/g, ' ')}</span>
     </span>
   );
@@ -79,10 +79,9 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary:
-    'bg-cyan-400 text-ink-950 hover:bg-cyan-300 border border-cyan-300/60 font-semibold shadow-[0_8px_24px_-12px_rgba(34,211,238,0.8)]',
-  secondary: 'border border-slate-700 bg-slate-800/60 text-slate-100 hover:border-slate-500 hover:bg-slate-800',
-  ghost: 'border border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-white',
+  primary: 'bg-cyan-400 text-ink-950 hover:bg-cyan-300 border border-cyan-400 font-medium',
+  secondary: 'border border-slate-700 bg-ink-850 text-slate-200 hover:bg-ink-800 hover:border-slate-600',
+  ghost: 'border border-transparent text-slate-400 hover:bg-ink-850 hover:text-slate-100',
   danger: 'border border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20',
 };
 
@@ -107,8 +106,8 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg transition focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2.5 text-sm',
+        'inline-flex items-center justify-center gap-1.5 rounded-sm transition-colors duration-100 focus-visible:outline-none disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-ink-850 disabled:text-slate-600',
+        size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-[13px]',
         BUTTON_VARIANTS[variant],
         className,
       )}
@@ -152,14 +151,14 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/70 px-5 py-4', className)}>
+    <div className={cn('flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 px-4 py-2.5', className)}>
       <div className="min-w-0">
-        {kicker && <div className="kicker mb-1">{kicker}</div>}
-        <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-white">
-          {Icon && <Icon className="h-4 w-4 text-cyan-300" aria-hidden />}
+        {kicker && <div className="kicker mb-0.5">{kicker}</div>}
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+          {Icon && <Icon className="h-3.5 w-3.5 text-slate-500" aria-hidden />}
           {title}
         </h2>
-        {description && <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-400">{description}</p>}
+        {description && <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-400">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -178,14 +177,11 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <header className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 max-w-3xl">
-        <div className="kicker mb-2 flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" aria-hidden />
-          {kicker}
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white md:text-[32px] md:leading-tight">{title}</h1>
-        {description && <p className="mt-2 text-sm leading-relaxed text-slate-400">{description}</p>}
+        <div className="kicker mb-0.5">{kicker}</div>
+        <h1 className="text-xl font-semibold leading-tight text-white">{title}</h1>
+        {description && <p className="mt-1 text-[13px] leading-relaxed text-slate-400">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -215,11 +211,11 @@ export function Alert({
   const style = ALERT_TONES[tone];
   const Icon = style.icon;
   return (
-    <div className={cn('flex items-start gap-3 rounded-xl border px-4 py-3 text-sm', style.box, className)} role={tone === 'danger' ? 'alert' : undefined}>
-      <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', style.iconColor)} aria-hidden />
+    <div className={cn('flex items-start gap-2.5 rounded-sm border px-3 py-2 text-[13px]', style.box, className)} role={tone === 'danger' ? 'alert' : undefined}>
+      <Icon className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', style.iconColor)} aria-hidden />
       <div className="min-w-0 flex-1">
-        {title && <div className="font-semibold">{title}</div>}
-        {children && <div className={cn('text-[13px] leading-relaxed', title ? 'mt-0.5 opacity-90' : '')}>{children}</div>}
+        {title && <div className="font-medium">{title}</div>}
+        {children && <div className={cn('text-xs leading-relaxed', title ? 'mt-0.5 opacity-90' : '')}>{children}</div>}
       </div>
       {actions && <div className="shrink-0">{actions}</div>}
     </div>
@@ -232,9 +228,9 @@ export function Spinner({ className }: { className?: string }) {
 
 export function LoadingPanel({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-slate-800/70 bg-ink-900/40 px-6 py-14 text-center">
-      <Spinner className="h-6 w-6" />
-      <p className="text-sm text-slate-400">{label}</p>
+    <div className="flex items-center gap-2 rounded-sm border border-slate-800 bg-ink-900 px-3 py-2.5 text-xs text-slate-400">
+      <Spinner className="h-3.5 w-3.5" />
+      <span>{label}</span>
     </div>
   );
 }
@@ -253,15 +249,13 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-ink-900/30 px-6 py-12 text-center', className)}>
-      {Icon && (
-        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-slate-700 bg-slate-800/50 text-slate-400">
-          <Icon className="h-5 w-5" aria-hidden />
-        </div>
-      )}
-      <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
-      {description && <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-400">{description}</p>}
-      {action && <div className="mt-4">{action}</div>}
+    <div className={cn('rounded-sm border border-dashed border-slate-800 bg-ink-900 px-4 py-5 text-center', className)}>
+      <h3 className="inline-flex items-center justify-center gap-1.5 text-[13px] font-medium text-slate-200">
+        {Icon && <Icon className="h-4 w-4 text-slate-500" aria-hidden />}
+        {title}
+      </h3>
+      {description && <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-400">{description}</p>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }
@@ -302,8 +296,8 @@ export function Field({
 export function KeyValue({ label, value, mono = false }: { label: string; value: ReactNode; mono?: boolean }) {
   return (
     <div className="min-w-0">
-      <dt className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{label}</dt>
-      <dd className={cn('mt-1 break-words text-sm text-slate-200', mono && 'font-mono text-[13px]')}>{value}</dd>
+      <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</dt>
+      <dd className={cn('mt-0.5 break-words text-[13px] text-slate-200', mono && 'font-mono text-xs')}>{value}</dd>
     </div>
   );
 }
@@ -330,13 +324,13 @@ export function ScoreBar({
     : `No decision score available. Classification ${classification ?? 'unavailable'}.`;
   return (
     <div role="img" aria-label={aria}>
-      <div className={cn('relative overflow-hidden rounded-full border border-slate-700/80 bg-ink-950', compact ? 'h-1.5' : 'h-2.5')}>
+      <div className={cn('relative overflow-hidden rounded-sm border border-slate-700 bg-ink-950', compact ? 'h-1.5' : 'h-2')}>
         <div className="absolute inset-y-0 left-0 w-[35%] bg-amber-400/10" />
         <div className="absolute inset-y-0 left-[35%] right-[25%] bg-cyan-400/10" />
         <div className="absolute inset-y-0 right-0 w-[25%] bg-rose-500/10" />
         {hasScore && (
           <div
-            className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-cyan-500/70 via-cyan-300 to-rose-400"
+            className="absolute inset-y-0 left-0 bg-cyan-400"
             style={{ width: pct(score as number) }}
           />
         )}
@@ -348,13 +342,13 @@ export function ScoreBar({
         )}
         {hasScore && (
           <span
-            className="absolute top-1/2 h-3.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
+            className="absolute top-1/2 h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-slate-100"
             style={{ left: pct(Math.min(1, Math.max(0, score as number))) }}
           />
         )}
       </div>
       {!compact && (
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-500">
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-500">
           <span>0.0 · GENUINE region</span>
           <span>
             LOW {low != null ? formatScore(low) : '—'} · HIGH {high != null ? formatScore(high) : '—'}
@@ -376,7 +370,7 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-ink-900/60 p-1" role="tablist">
+    <div className="flex flex-wrap border-b border-slate-800" role="tablist">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         const selected = tab.id === active;
@@ -388,8 +382,8 @@ export function Tabs({
             aria-selected={selected}
             onClick={() => onChange(tab.id)}
             className={cn(
-              'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition',
-              selected ? 'bg-cyan-400/15 text-cyan-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200',
+              'inline-flex items-center gap-1.5 border-b-2 px-3 py-1.5 text-[13px] transition-colors duration-100',
+              selected ? 'border-cyan-400 font-medium text-cyan-200' : 'border-transparent text-slate-400 hover:text-slate-200',
             )}
           >
             {Icon && <Icon className="h-3.5 w-3.5" aria-hidden />}
