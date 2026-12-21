@@ -43,6 +43,9 @@ datasets/manifests/
 ml/artifacts/production/
 *.onnx.tmp
 
+# Piper voice files for the audio benchmark (~176 MB; the build step downloads them)
+datasets/bench_audio/models/
+
 # OS / editor
 .DS_Store
 Thumbs.db

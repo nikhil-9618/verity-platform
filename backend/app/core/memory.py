@@ -15,6 +15,8 @@ _CGROUP_V2_MAX = Path("/sys/fs/cgroup/memory.max")
 _CGROUP_V2_CURRENT = Path("/sys/fs/cgroup/memory.current")
 _CGROUP_V1_MAX = Path("/sys/fs/cgroup/memory/memory.limit_in_bytes")
 _CGROUP_V1_USAGE = Path("/sys/fs/cgroup/memory/memory.usage_in_bytes")
+_CGROUP_V2_STAT = Path("/sys/fs/cgroup/memory.stat")
+_CGROUP_V1_STAT = Path("/sys/fs/cgroup/memory/memory.stat")
 _MEMINFO = Path("/proc/meminfo")
 
 
@@ -54,16 +56,49 @@ def container_memory_limit_mb() -> Optional[float]:
     return limit / (1024.0 * 1024.0)
 
 
+def _cgroup_reclaimable_bytes() -> int:
+    """Inactive page cache inside the cgroup, in bytes.
+
+    ``memory.current`` also counts file cache. Reading model and media files
+    fills that cache, so the raw usage stays high and looks like leaked
+    memory. The kernel drops inactive pages under pressure, so they are
+    free memory in practice. Without this subtraction, a long batch of jobs
+    drifts below the analysis guard even though each worker has exited.
+    """
+    for path, keys in (
+        (_CGROUP_V2_STAT, ("inactive_file",)),
+        (_CGROUP_V1_STAT, ("total_inactive_file",)),
+    ):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        values: dict[str, int] = {}
+        for line in text.splitlines():
+            parts = line.split()
+            if len(parts) != 2:
+                continue
+            try:
+                values[parts[0]] = int(parts[1])
+            except ValueError:
+                continue
+        return sum(values.get(key, 0) for key in keys)
+    return 0
+
+
 def available_memory_mb() -> Optional[float]:
     """Best-effort free memory the process may still use, in MiB.
 
-    Uses the tighter of the cgroup headroom and the host's MemAvailable.
+    Uses the tighter of the cgroup headroom and the host's MemAvailable. The
+    cgroup headroom counts reclaimable page cache as used memory, so that
+    part is added back.
     """
     candidates: list[float] = []
     limit = _read_int(_CGROUP_V2_MAX) or _read_int(_CGROUP_V1_MAX)
     current = _read_int(_CGROUP_V2_CURRENT) or _read_int(_CGROUP_V1_USAGE)
     if limit is not None and 0 < limit < (1 << 60) and current is not None:
-        candidates.append(max(0, limit - current) / (1024.0 * 1024.0))
+        used = max(0, current - _cgroup_reclaimable_bytes())
+        candidates.append(max(0, limit - used) / (1024.0 * 1024.0))
     host_available = _meminfo_mb("MemAvailable")
     if host_available is not None:
         candidates.append(host_available)
