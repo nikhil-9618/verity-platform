@@ -90,6 +90,16 @@ cd frontend && npm test && npm run build
 - Backend tests use temporary SQLite databases and storage directories. They include live WebSocket tests and real inference on the fixtures.
 - Frontend tests cover formatting helpers, realtime PCM downsampling/encoding, the API client (auth, refresh, error parsing, PDF download) and UI primitives.
 
+## Runtime memory requirement
+
+Model inference imports PyTorch and peaks above 1 GiB for an audio file (about 1.1 GiB resident, 1.3 GiB peak) and similar for video. Importing PyTorch alone settles at about 530 MiB resident. A 512 MiB instance (for example a Render free web service) cannot run analysis: the kernel kills the container when inference starts.
+
+To keep the API alive on a small host, the job runner checks the cgroup memory limit before a local job starts. If the limit is below `MIN_ANALYSIS_MEMORY_MB` (default `1400`), it marks the job `FAILED` with a clear message and returns normally. The HTTP API and the other features keep working. The client shows the message inline.
+
+- Run analysis on a host with at least 2 GiB of RAM (for example a Render Standard instance).
+- On a host with enough memory, no setting is needed; `MIN_ANALYSIS_MEMORY_MB` only blocks the job when headroom is too low.
+- The deployed audio model is `aasist` (ASVspoof 2019 LA pretrained). The registered `cnn_logmel` checkpoint is `dev-v0.4.0`. The registered video `xception` checkpoint is `dev-v0.2.0`. All are reported with their honest status in `/api/v1/models`.
+
 ## Docker Compose production profile
 
 The compose stack runs **PostgreSQL 16 + Redis 7 + FastAPI + Celery worker + Celery beat + nginx HTTPS**. Compose is configured to fail fast unless `SECRET_KEY` and `POSTGRES_PASSWORD` are set.

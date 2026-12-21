@@ -5,6 +5,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 
 from app.core.config import settings
+from app.core.memory import has_memory_for_analysis
 from app.core.timeutil import utcnow
 from app.database.session import SessionLocal
 from app.models.entities import AnalysisJob
@@ -22,12 +23,23 @@ def _get_executor() -> ThreadPoolExecutor:
 
 
 def _run_local(job_id: int) -> None:
-    from app.services.job_processor import process_job
+    from app.services import job_processor
 
     try:
-        process_job(job_id)
+        job_processor.process_job(job_id)
     except Exception:  # pragma: no cover - process_job handles its own errors
         logger.exception("Local worker crashed for job %s", job_id)
+    finally:
+        # Release cached detectors so a long-lived process does not hold both
+        # models in memory at the same time.
+        try:
+            job_processor.get_audio_detector.cache_clear()
+            job_processor.get_video_detector.cache_clear()
+            import gc
+
+            gc.collect()
+        except Exception:  # pragma: no cover
+            pass
 
 
 def _mark_dispatch_failed(job_id: int, message: str) -> None:
@@ -53,6 +65,12 @@ def dispatch_job(job_id: int) -> None:
     backend = settings.TASK_BACKEND
     if backend == "sync":
         return
+    if backend == "local":
+        ok, reason = has_memory_for_analysis(settings.MIN_ANALYSIS_MEMORY_MB)
+        if not ok:
+            logger.error("Refusing analysis job %s: %s", job_id, reason)
+            _mark_dispatch_failed(job_id, reason)
+            return
     if backend == "celery":
         try:
             from app.workers.celery_app import process_analysis_job

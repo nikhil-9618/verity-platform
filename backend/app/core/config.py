@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     MAX_AUDIO_DURATION_SECONDS: int = 300
     MAX_VIDEO_DURATION_SECONDS: int = 120
     AUDIO_MIN_DURATION_SECONDS: float = 0.8
+    # Model inference imports PyTorch (~530 MiB) and peaks above 1 GiB on audio.
+    # Refuse to start a job below this headroom so a small host fails cleanly
+    # instead of the kernel killing the whole API process.
+    MIN_ANALYSIS_MEMORY_MB: int = 1400
 
     RATE_LIMIT_PER_MINUTE: int = 240
     AUTH_RATE_LIMIT_PER_MINUTE: int = 20
