@@ -149,6 +149,7 @@ async def realtime_audio(websocket: WebSocket):
     if user is None:
         return
     from realtime.audio_stream import AudioStreamProcessor
+    from realtime.stream_manager import serve_stream
 
     try:
         runtime = get_inference_runtime()
@@ -175,6 +176,7 @@ async def realtime_video(websocket: WebSocket):
     user = await _handshake(websocket, "video")
     if user is None:
         return
+    from realtime.stream_manager import serve_stream
     from realtime.video_stream import VideoStreamProcessor
 
     try:
