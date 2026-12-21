@@ -43,8 +43,52 @@ DEEPFAKE_API_BASE_URL=https://your-backend.example.com/ ./gradlew :app:assembleR
 ```
 
 A non-HTTPS URL fails the release build on purpose. The URL is compiled into `BuildConfig` and is
-shown read-only under Settings → Account. The release APK is unsigned until you add your own
-signing config in your local environment. **Do not commit keystores.**
+shown read-only under Settings → Account. **Do not commit keystores.**
+
+## Release signing
+
+The release build reads `android/keystore/keystore.properties` when the file exists. Git ignores
+the whole `android/keystore/` folder. Create it once:
+
+```bash
+cd android
+mkdir -p keystore
+export JAVA_HOME=/path/to/jdk17
+keytool -genkeypair -v -keystore keystore/release.jks -alias verity-release \
+  -keyalg RSA -keysize 4096 -validity 10000 -storetype PKCS12 \
+  -dname "CN=Verity Platform Release, O=Verity Platform, C=US"
+```
+
+Then write `keystore/keystore.properties` (store it outside the repository backup if you prefer):
+
+```properties
+storeFile=keystore/release.jks
+storePassword=<the password you typed>
+keyAlias=verity-release
+keyPassword=<the same password>
+```
+
+Build a signed APK:
+
+```bash
+DEEPFAKE_API_BASE_URL=https://your-backend.example.com/ ./gradlew :app:assembleRelease
+```
+
+The output is `app/build/outputs/apk/release/app-release.apk`. Without the properties file the
+build still works and produces `app-release-unsigned.apk`.
+
+Keep the keystore file and its password safe. Android accepts updates only when they are signed
+with the same key. If the key is lost, users must uninstall and install again.
+
+To sign an APK that already exists, align it first and then sign it:
+
+```bash
+BT=$ANDROID_HOME/build-tools/34.0.0
+$BT/zipalign -p -f 4 app-release-unsigned.apk app-release-aligned.apk
+$BT/apksigner sign --ks keystore/release.jks --ks-key-alias verity-release \
+  --out app-release-signed.apk app-release-aligned.apk
+$BT/apksigner verify --print-certs app-release-signed.apk
+```
 
 ## On-device audio model (`audio_cnn.tflite`)
 
@@ -231,6 +275,27 @@ JVM unit tests in `app/src/test/java/com/yourorg/deepfake/` (15 tests):
 
 Instrumented tests (`androidTest/`) are **not included**, because no emulator or device was
 available in the build environment. The manual test matrix below covers the same flows.
+
+## Device check list (first install)
+
+1. `adb install app-release.apk`. Confirm the install succeeds and the launcher icon opens the app.
+2. Confirm Settings → Account shows the backend URL that was compiled in. It must be `https://`.
+3. Sign in and register a new account. Restart the app and confirm the session comes back.
+4. Audio Analyzer: pick a real WAV under 300 s. Confirm the upload finishes, the result block
+   shows `GENUINE`, `SUSPICIOUS` or `INCONCLUSIVE`, and the text says detection is not identity
+   proof. Check the spectrogram and the segment table.
+5. Video Analyzer: pick a short MP4 with one clear face. Confirm face frames are scored, playback
+   works, and one suspicious frame is not shown as a final verdict.
+6. Real-time audio: tick consent, start, speak for about 5 s, confirm on-device and backend rows
+   are labeled PROVISIONAL. Untick consent and confirm Start is blocked.
+7. Real-time video: allow the camera, confirm frames are sent and the preview does not record.
+   Deny the camera permission and confirm an explanation appears.
+8. Aeroplane mode: confirm each screen shows an inline error and no score.
+9. Reports: open a report and use Share PDF. Confirm the Android share sheet gets a PDF.
+10. Confirm no media or token files appear in shared storage. The app keeps files in its own
+    private cache only.
+
+Record the device model, Android version and the result of each step.
 
 ## Manual test matrix (to run on an emulator or device)
 

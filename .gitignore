@@ -69,5 +69,8 @@ android/captures/
 *.keystore
 *.jks
 
+# Local release signing material (keystore and passwords; see android/README.md)
+android/keystore/
+
 # Exported TFLite asset (generated locally from the checkpoint; see android/README.md)
 android/app/src/main/assets/audio_cnn.tflite
