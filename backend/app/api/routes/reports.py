@@ -13,7 +13,6 @@ from app.core.timeutil import iso
 from app.database.session import get_db
 from app.models.entities import Report, User
 from app.services.audit import write_audit
-from app.services.report_pdf import render_report_pdf
 from app.services.report_service import load_report_snapshot
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -77,6 +76,9 @@ def get_report(report_id: str, request: Request, user: User = Depends(get_curren
 
 @router.get("/{report_id}/pdf")
 def export_report_pdf(report_id: str, request: Request, user: User = Depends(get_current_user), db: DBSession = Depends(get_db)):
+    # Imported here so the API process does not load ReportLab/Pillow at startup.
+    from app.services.report_pdf import render_report_pdf
+
     report = _owned_report(db, user, report_id)
     snapshot = load_report_snapshot(db, report, persist=True)
     pdf = render_report_pdf(snapshot)

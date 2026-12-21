@@ -27,8 +27,6 @@ from app.services.media_validation import (
 )
 from app.services.result_serializer import serialize_media
 from app.services.storage import FileTooLarge, StorageError, get_storage
-from ml.audio.preprocessing.audio_io import AudioDecodeError, decode_audio
-from ml.video.preprocessing.video_io import VideoDecodeError, probe_video
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -56,6 +54,8 @@ def upload_media(
     user: User = Depends(require_analyst),
     db: DBSession = Depends(get_db),
 ):
+    from app.services.media_probe import probe_media
+
     enforce_rate_limit(request, "upload")
     storage = get_storage()
     stored = None
@@ -72,21 +72,21 @@ def upload_media(
         stored = storage.save_stream(file.file, ext, max_bytes)
         stored_path = storage.resolve(stored.relative_path)
 
-        duration = sample_rate = channels = width = height = fps = frame_count = None
-        if mt == "AUDIO":
-            decoded = decode_audio(
-                stored_path,
-                target_sr=16000,
-                max_duration_seconds=float(settings.MAX_AUDIO_DURATION_SECONDS),
-                ffmpeg_timeout_seconds=30.0,
-            )
-            duration = decoded.duration_seconds
-            sample_rate = decoded.original_sample_rate
-            channels = decoded.original_channels
-        else:
-            meta = probe_video(stored_path, max_duration_seconds=float(settings.MAX_VIDEO_DURATION_SECONDS))
-            duration = meta.duration_seconds
-            width, height, fps, frame_count = meta.width, meta.height, meta.fps, meta.frame_count
+        # Probing runs in a child process: the API process must not hold the
+        # codec libraries in memory on a small instance.
+        info = probe_media(
+            stored_path,
+            mt,
+            max_audio_seconds=float(settings.MAX_AUDIO_DURATION_SECONDS),
+            max_video_seconds=float(settings.MAX_VIDEO_DURATION_SECONDS),
+        )
+        duration = info.get("duration_seconds")
+        sample_rate = info.get("sample_rate")
+        channels = info.get("channels")
+        width = info.get("width")
+        height = info.get("height")
+        fps = info.get("fps")
+        frame_count = info.get("frame_count")
 
         media = MediaFile(
             owner_id=user.id,
@@ -127,7 +127,7 @@ def upload_media(
         if stored is not None:
             storage.delete_file(stored.relative_path)
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Upload exceeds the configured size limit") from exc
-    except (MediaValidationError, AudioDecodeError, VideoDecodeError, StorageError) as exc:
+    except (MediaValidationError, StorageError, ValueError) as exc:
         if stored is not None:
             storage.delete_file(stored.relative_path)
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

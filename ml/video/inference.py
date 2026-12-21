@@ -14,7 +14,6 @@ from typing import Any
 
 import cv2
 import numpy as np
-import torch
 
 from ml.shared.inference.common import (
     VIDEO_LIMITATIONS,
@@ -26,8 +25,6 @@ from ml.shared.inference.common import (
 )
 from ml.shared.model_registry.registry import model_paths
 from ml.video.face_detection.detector import FaceDetector, align_face
-from ml.video.models.efficientnet import build_efficientnet_b0
-from ml.video.models.xception import XceptionNet
 from ml.video.preprocessing.video_io import probe_video, sample_frames
 
 MIN_FACE_FRAMES = 3
@@ -36,6 +33,10 @@ DEFAULT_TEMPORAL_IOU = 0.25
 
 
 class VideoDetector:
+    """PyTorch video detector (needs the torch package)."""
+
+    runtime = "torch"
+
     def __init__(self, architecture: str | None = None, artifact_root: str | None = None):
         self.architecture = architecture or os.getenv("VIDEO_MODEL_ARCH", "xception")
         if self.architecture not in ("xception", "efficientnet_b0"):
@@ -48,6 +49,19 @@ class VideoDetector:
         self.metadata = load_metadata(self.metadata_path)
         if not self.weights_path.exists():
             raise ModelNotAvailable(f"Video model weights not found for {self.architecture}")
+        self._init_from_metadata()
+        self.face_detector = FaceDetector()
+        self.model = self._build_model()
+        try:
+            torch = self._torch()
+            state = torch.load(str(self.weights_path), map_location="cpu", weights_only=True)
+            state = state.get("state_dict", state) if isinstance(state, dict) else state
+            self.model.load_state_dict(state)
+        except Exception as exc:
+            raise ModelNotAvailable(f"Video model checkpoint could not be loaded: {exc}") from exc
+        self.model.eval()
+
+    def _init_from_metadata(self) -> None:
         input_cfg = self.metadata.get("input", {})
         self.image_size = int(input_cfg.get("image_size", 160))
         self.mean = np.asarray(input_cfg.get("mean", [0.485, 0.456, 0.406]), dtype=np.float32)
@@ -61,25 +75,30 @@ class VideoDetector:
         self.temporal_jump = float(self.metadata.get("temporal_heuristics", {}).get("score_jump_threshold", DEFAULT_TEMPORAL_JUMP))
         self.temporal_iou = float(self.metadata.get("temporal_heuristics", {}).get("face_box_iou_threshold", DEFAULT_TEMPORAL_IOU))
         self._lock = threading.Lock()
-        self.face_detector = FaceDetector()
-        self.model = self._build_model()
-        try:
-            state = torch.load(str(self.weights_path), map_location="cpu", weights_only=True)
-            state = state.get("state_dict", state) if isinstance(state, dict) else state
-            self.model.load_state_dict(state)
-        except Exception as exc:
-            raise ModelNotAvailable(f"Video model checkpoint could not be loaded: {exc}") from exc
-        self.model.eval()
 
-    def _build_model(self) -> torch.nn.Module:
+    @staticmethod
+    def _torch():
+        import torch
+
+        return torch
+
+    def _no_grad(self):
+        return self._torch().no_grad()
+
+    def _build_model(self):
         if self.architecture == "xception":
+            from ml.video.models.xception import XceptionNet
+
             return XceptionNet(num_classes=2, width_scale=self.width_scale, dropout=0.2)
         if self.architecture == "efficientnet_b0":
+            from ml.video.models.efficientnet import build_efficientnet_b0
+
             return build_efficientnet_b0(num_classes=2, dropout=0.2)
         raise ModelNotAvailable(f"Unsupported video architecture: {self.architecture}")
 
     def info(self) -> dict:
         return {
+            "runtime": self.runtime,
             "architecture": self.architecture,
             "model_version": self.model_version,
             "model_status": self.model_status,
@@ -94,7 +113,7 @@ class VideoDetector:
             "score_is_calibrated_probability": bool(self.metadata.get("score_is_calibrated_probability", False)),
         }
 
-    def _prepare_batch(self, crops: list[np.ndarray]) -> torch.Tensor:
+    def _prepare_batch(self, crops: list[np.ndarray]) -> np.ndarray:
         tensors = []
         for crop in crops:
             rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
@@ -102,17 +121,18 @@ class VideoDetector:
             arr = resized.astype(np.float32) / 255.0
             arr = (arr - self.mean) / self.std
             tensors.append(np.transpose(arr, (2, 0, 1)))
-        return torch.from_numpy(np.stack(tensors)).float()
+        return np.stack(tensors).astype(np.float32)
 
     def _predict_crops(self, crops: list[np.ndarray], batch_size: int = 8) -> tuple[np.ndarray, np.ndarray]:
         if not crops:
             return np.array([], dtype=float), np.array([], dtype=float)
+        torch = self._torch()
         logits_out: list[np.ndarray] = []
-        with self._lock, torch.no_grad():
+        with self._lock, self._no_grad():
             for i in range(0, len(crops), batch_size):
-                batch = self._prepare_batch(crops[i : i + batch_size])
+                batch = torch.from_numpy(self._prepare_batch(crops[i : i + batch_size])).float()
                 logits = self.model(batch)[:, 1]
-                logits_out.append(logits.cpu().numpy())
+                logits_out.append(logits.detach().cpu().numpy())
         logits = np.concatenate(logits_out).astype(float)
         z = np.clip(logits / max(self.temperature, 1e-3), -30.0, 30.0)
         scores = 1.0 / (1.0 + np.exp(-z))
@@ -297,6 +317,7 @@ class VideoDetector:
             "threshold_high": self.threshold_high,
             "model_version": self.model_version,
             "architecture": self.architecture,
+            "runtime": self.runtime,
             "model_status": self.model_status,
             "dataset": self.metadata.get("dataset"),
             "dataset_kind": self.metadata.get("dataset_kind"),

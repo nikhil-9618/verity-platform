@@ -12,9 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
-import torch
 
 from ml.audio.features.features import (
     N_MELS,
@@ -26,9 +24,6 @@ from ml.audio.features.features import (
     waveform_payload,
     window_bounds,
 )
-from ml.audio.models.aasist import Model as AASISTNet
-from ml.audio.models.cnn_logmel import AudioCNN
-from ml.audio.models.rawnet2 import RawNet2
 from ml.audio.preprocessing.audio_io import decode_audio, normalize_waveform
 from ml.shared.inference.common import (
     AUDIO_LIMITATIONS,
@@ -55,6 +50,10 @@ AASIST_CONFIG = {
 
 
 class AudioDetector:
+    """PyTorch audio detector (needs the torch package)."""
+
+    runtime = "torch"
+
     def __init__(self, architecture: str | None = None, artifact_root: str | None = None):
         self.architecture = architecture or os.getenv("AUDIO_MODEL_ARCH", "cnn_logmel")
         if self.architecture not in ("aasist", "cnn_logmel", "rawnet2"):
@@ -64,6 +63,17 @@ class AudioDetector:
         self.metadata = load_metadata(self.metadata_path)
         if not self.weights_path.exists():
             raise ModelNotAvailable(f"Audio model weights not found for {self.architecture}")
+        self._init_from_metadata()
+        self.model = self._build_model()
+        try:
+            torch = self._torch()
+            state = torch.load(str(self.weights_path), map_location="cpu", weights_only=True)
+            self.model.load_state_dict(state)
+        except Exception as exc:
+            raise ModelNotAvailable(f"Audio model checkpoint could not be loaded: {exc}") from exc
+        self.model.eval()
+
+    def _init_from_metadata(self) -> None:
         self.threshold_low = float(self.metadata["threshold_low"])
         self.threshold_high = float(self.metadata["threshold_high"])
         self.temperature = float(self.metadata.get("temperature", 1.0))
@@ -75,21 +85,35 @@ class AudioDetector:
         self.window_samples = int(input_cfg.get("window_samples", self.target_samples))
         self.hop_samples = int(input_cfg.get("hop_samples", max(1, self.window_samples // 2)))
         self.tile_pad = bool(input_cfg.get("tile_pad", False))
-        self.model = self._build_model()
-        try:
-            state = torch.load(str(self.weights_path), map_location="cpu", weights_only=True)
-            self.model.load_state_dict(state)
-        except Exception as exc:
-            raise ModelNotAvailable(f"Audio model checkpoint could not be loaded: {exc}") from exc
-        self.model.eval()
 
-    def _build_model(self) -> torch.nn.Module:
+    @staticmethod
+    def _torch():
+        import torch
+
+        return torch
+
+    def _no_grad(self):
+        return self._torch().no_grad()
+
+    def _log_mel(self, samples: np.ndarray) -> np.ndarray:
+        return log_mel_spectrogram(samples, SAMPLE_RATE, N_MELS)
+
+    def _mfcc_summary(self, samples: np.ndarray) -> dict:
+        return mfcc_summary(samples, SAMPLE_RATE)
+
+    def _build_model(self):
         if self.architecture == "aasist":
+            from ml.audio.models.aasist import Model as AASISTNet
+
             return AASISTNet(AASIST_CONFIG)
         if self.architecture == "cnn_logmel":
+            from ml.audio.models.cnn_logmel import AudioCNN
+
             channels = tuple(self.metadata.get("input", {}).get("channels", [16, 32, 64, 128]))
             return AudioCNN(n_mels=N_MELS, channels=channels)
         if self.architecture == "rawnet2":
+            from ml.audio.models.rawnet2 import RawNet2
+
             return RawNet2(num_classes=2, sample_rate=SAMPLE_RATE)
         raise ModelNotAvailable(f"Unsupported audio architecture: {self.architecture}")
 
@@ -104,9 +128,10 @@ class AudioDetector:
                 chunk = np.pad(chunk, (0, target - len(chunk)))
         return chunk[:target].astype(np.float32)
 
-    def _model_inputs(self, chunks: list[np.ndarray]) -> torch.Tensor:
+    def _model_inputs(self, chunks: list[np.ndarray]):
+        torch = self._torch()
         if self.architecture == "cnn_logmel":
-            specs = [log_mel_spectrogram(c, SAMPLE_RATE, N_MELS) for c in chunks]
+            specs = [self._log_mel(c) for c in chunks]
             return torch.from_numpy(np.stack(specs)[:, None, :, :]).float()
         batch = [self._pad_chunk(c) for c in chunks]
         stacked = torch.from_numpy(np.stack(batch)).float()
@@ -120,7 +145,7 @@ class AudioDetector:
         if not chunks:
             return np.array([], dtype=float)
         outputs: list[np.ndarray] = []
-        with self._lock, torch.no_grad():
+        with self._lock, self._no_grad():
             for i in range(0, len(chunks), batch_size):
                 batch = self._model_inputs(chunks[i : i + batch_size])
                 out = self.model(batch)
@@ -129,7 +154,7 @@ class AudioDetector:
                     fake_logits = -out[1][:, 1]
                 else:
                     fake_logits = out[:, 1]
-                outputs.append(fake_logits.cpu().numpy())
+                outputs.append(fake_logits.detach().cpu().numpy())
         return np.concatenate(outputs).astype(float)
 
     def _score_from_logits(self, logits: np.ndarray) -> np.ndarray:
@@ -138,6 +163,7 @@ class AudioDetector:
 
     def info(self) -> dict:
         return {
+            "runtime": self.runtime,
             "architecture": self.architecture,
             "model_version": self.model_version,
             "model_status": self.model_status,
@@ -204,10 +230,10 @@ class AudioDetector:
         duration = float(decoded.duration_seconds)
         rms = float(np.sqrt(np.mean(np.square(samples)))) if len(samples) else 0.0
 
-        mel_db = log_mel_spectrogram(samples, SAMPLE_RATE, N_MELS)
+        mel_db = self._log_mel(samples)
         waveform = waveform_payload(samples, SAMPLE_RATE)
         spectrogram = spectrogram_payload(mel_db, duration)
-        mfcc = mfcc_summary(samples, SAMPLE_RATE)
+        mfcc = self._mfcc_summary(samples)
 
         flags: list[str] = []
         segments: list[dict[str, Any]] = []
@@ -313,6 +339,7 @@ class AudioDetector:
             ),
             "model_version": self.model_version,
             "architecture": self.architecture,
+            "runtime": self.runtime,
             "model_status": self.model_status,
             "dataset": self.metadata.get("dataset"),
             "dataset_kind": self.metadata.get("dataset_kind"),
@@ -345,25 +372,31 @@ def _render_audio_evidence(
     suspicious: list[dict],
     duration: float,
 ) -> str | None:
-    """Render a private spectrogram + suspicious-interval overlay as PNG."""
+    """Render a private spectrogram + suspicious-interval overlay as PNG.
+
+    Pillow is used instead of OpenCV so an audio-only job on a small host does
+    not load the large OpenCV native library.
+    """
+    from PIL import Image, ImageDraw
+
     try:
         artifact_dir.mkdir(parents=True, exist_ok=True)
         width, height = 1000, 360
         top, spec_h = 56, 260
-        canvas = np.full((height, width, 3), 12, dtype=np.uint8)
-        spec = mel_db[::-1, :]
-        y_edges = np.linspace(0, spec.shape[0], spec_h + 1).astype(int)
-        x_edges = np.linspace(0, spec.shape[1], width + 1).astype(int)
-        small = np.zeros((spec_h, width), dtype=np.float32)
-        for r in range(spec_h):
-            y0, y1 = y_edges[r], max(y_edges[r + 1], y_edges[r] + 1)
-            for c in range(width):
-                x0, x1 = x_edges[c], max(x_edges[c + 1], x_edges[c] + 1)
-                small[r, c] = spec[y0:y1, x0:x1].mean()
+        image = Image.new("RGB", (width, height), (12, 12, 14))
+        draw = ImageDraw.Draw(image)
+
+        spec = np.asarray(mel_db[::-1, :], dtype=np.float32)
+        x_old = np.linspace(0.0, 1.0, spec.shape[1])
+        x_new = np.linspace(0.0, 1.0, width)
+        rows = np.stack([np.interp(x_new, x_old, spec[r]) for r in range(spec.shape[0])])
+        y_old = np.linspace(0.0, 1.0, spec.shape[0])
+        y_new = np.linspace(0.0, 1.0, spec_h)
+        small = np.stack([np.interp(y_new, y_old, rows[:, c]) for c in range(width)], axis=1)
         lo, hi = float(small.min()), float(small.max())
-        norm = np.clip((small - lo) / max(hi - lo, 1e-6), 0, 1)
-        spec_img = cv2.applyColorMap((norm * 255).astype(np.uint8), cv2.COLORMAP_MAGMA)
-        canvas[top : top + spec_h, :] = spec_img
+        norm = np.clip((small - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
+        spec_img = Image.fromarray(_colorize(norm)).resize((width, spec_h), Image.BILINEAR)
+        image.paste(spec_img, (0, top))
 
         # Waveform strip below the spectrogram.
         wave_top, wave_h = top + spec_h + 12, 26
@@ -373,37 +406,50 @@ def _render_audio_evidence(
             idx = np.linspace(0, len(samples) - 1, n).astype(int)
             vals = np.clip(samples[idx], -1, 1)
             for c in range(n):
-                h = int(abs(vals[c]) * (wave_h // 2))
-                cv2.line(canvas, (c, mid - h), (c, mid + h), (80, 200, 190), 1)
+                h = int(abs(float(vals[c])) * (wave_h // 2))
+                draw.line([(c, mid - h), (c, mid + h)], fill=(80, 200, 190))
 
-        cv2.putText(
-            canvas,
+        draw.text(
+            (12, 10),
             f"AUDIO FORENSIC VIEW | Log-Mel spectrogram | duration {duration:.2f}s | {len(suspicious)} suspicious window(s)",
-            (12, 22),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.48,
-            (220, 230, 240),
-            1,
-            cv2.LINE_AA,
+            fill=(220, 230, 240),
         )
-        cv2.putText(canvas, "high frequency", (8, top + 14), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (240, 240, 240), 1, cv2.LINE_AA)
-        cv2.putText(canvas, "low frequency", (8, top + spec_h - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (240, 240, 240), 1, cv2.LINE_AA)
+        draw.text((8, top + 4), "high frequency", fill=(240, 240, 240))
+        draw.text((8, top + spec_h - 16), "low frequency", fill=(240, 240, 240))
         for item in suspicious:
             x0 = int((item["start_seconds"] / max(duration, 1e-6)) * (width - 1))
             x1 = int((item["end_seconds"] / max(duration, 1e-6)) * (width - 1))
-            cv2.rectangle(canvas, (x0, top), (max(x1, x0 + 1), top + spec_h - 1), (60, 60, 255), 2)
-        cv2.putText(
-            canvas,
+            draw.rectangle([x0, top, max(x1, x0 + 1), top + spec_h - 1], outline=(250, 80, 80), width=2)
+        draw.text(
+            (12, height - 18),
             "MODEL OUTPUT - NOT PROOF OF MANIPULATION. Development calibration model; see limitations.",
-            (12, height - 8),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.38,
-            (150, 190, 230),
-            1,
-            cv2.LINE_AA,
+            fill=(150, 190, 230),
         )
         out = artifact_dir / "spectrogram.png"
-        cv2.imwrite(str(out), canvas)
+        image.save(out, "PNG")
         return out.name
     except Exception:
         return None
+
+
+def _colorize(norm: np.ndarray) -> np.ndarray:
+    """Map a 0..1 array to an RGB image with a magma-like gradient (NumPy only)."""
+    stops = np.array(
+        [
+            [0.0, 0.0, 4.0],
+            [40.0, 11.0, 84.0],
+            [101.0, 21.0, 110.0],
+            [159.0, 42.0, 99.0],
+            [212.0, 72.0, 66.0],
+            [245.0, 125.0, 21.0],
+            [250.0, 193.0, 39.0],
+            [252.0, 253.0, 191.0],
+        ],
+        dtype=np.float32,
+    )
+    idx = np.clip(norm, 0.0, 1.0) * (len(stops) - 1)
+    low = np.floor(idx).astype(int)
+    high = np.minimum(low + 1, len(stops) - 1)
+    frac = (idx - low)[..., None]
+    rgb = stops[low] * (1.0 - frac) + stops[high] * frac
+    return rgb.astype(np.uint8)

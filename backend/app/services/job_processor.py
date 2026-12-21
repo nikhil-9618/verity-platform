@@ -13,25 +13,53 @@ from app.database.session import SessionLocal
 from app.models.entities import AnalysisJob, AudioResult, EvidenceItem, MediaFile, Report, VideoResult
 from app.services.audit import write_audit
 from app.services.storage import StorageError, get_storage
-from ml.audio.preprocessing.audio_io import AudioDecodeError
 from ml.shared.inference.common import ModelNotAvailable
-from ml.video.preprocessing.video_io import VideoDecodeError
 
 logger = logging.getLogger("app.jobs")
 
 
 @lru_cache(maxsize=4)
-def get_audio_detector(architecture: str):
+def get_audio_detector(architecture: str, runtime: str = "torch"):
+    root = str(settings.model_artifact_root)
+    if runtime == "onnx":
+        from ml.audio.inference_onnx import OnnxAudioDetector
+
+        return OnnxAudioDetector(architecture=architecture, artifact_root=root)
     from ml.audio.inference import AudioDetector
 
-    return AudioDetector(architecture=architecture, artifact_root=str(settings.model_artifact_root))
+    return AudioDetector(architecture=architecture, artifact_root=root)
 
 
 @lru_cache(maxsize=4)
-def get_video_detector(architecture: str):
+def get_video_detector(architecture: str, runtime: str = "torch"):
+    root = str(settings.model_artifact_root)
+    if runtime == "onnx":
+        from ml.video.inference_onnx import OnnxVideoDetector
+
+        return OnnxVideoDetector(architecture=architecture, artifact_root=root)
     from ml.video.inference import VideoDetector
 
-    return VideoDetector(architecture=architecture, artifact_root=str(settings.model_artifact_root))
+    return VideoDetector(architecture=architecture, artifact_root=root)
+
+
+@lru_cache(maxsize=1)
+def get_inference_runtime() -> str:
+    """Runtime the configured settings select (onnx or torch)."""
+    from ml.runtime.onnx_runtime import resolve_inference_runtime
+
+    return resolve_inference_runtime(settings.INFERENCE_RUNTIME)
+
+
+def audio_architecture_for(runtime: str) -> str:
+    from ml.runtime.onnx_runtime import effective_audio_architecture
+
+    return effective_audio_architecture(settings.AUDIO_MODEL_ARCH, runtime)
+
+
+def video_architecture_for(runtime: str) -> str:
+    from ml.runtime.onnx_runtime import effective_video_architecture
+
+    return effective_video_architecture(settings.VIDEO_MODEL_ARCH, runtime)
 
 
 def _ensure_analysis_report(db, job: AnalysisJob) -> Report:
@@ -216,6 +244,10 @@ def _fail_job(job_id: int, message: str, audit_detail: dict | None = None, clean
 
 def process_job(job_id: int) -> None:
     """Run one queued analysis job. Safe to call from Celery, a thread or tests."""
+    # Imported here so the API process does not load OpenCV/SoundFile at rest.
+    from ml.audio.preprocessing.audio_io import AudioDecodeError
+    from ml.video.preprocessing.video_io import VideoDecodeError
+
     db = SessionLocal()
     job: AnalysisJob | None = None
     try:
@@ -237,8 +269,9 @@ def process_job(job_id: int) -> None:
             raise FileNotFoundError("Stored media file is missing")
         evidence_dir, evidence_rel = storage.evidence_dir(job.job_id)
 
+        runtime = get_inference_runtime()
         if job.media_type == "AUDIO":
-            detector = get_audio_detector(settings.AUDIO_MODEL_ARCH)
+            detector = get_audio_detector(audio_architecture_for(runtime), runtime)
             payload = detector.analyze_file(
                 str(media_path),
                 max_duration_seconds=float(settings.MAX_AUDIO_DURATION_SECONDS),
@@ -246,7 +279,7 @@ def process_job(job_id: int) -> None:
             )
             _persist_audio(db, job, payload, evidence_rel)
         elif job.media_type == "VIDEO":
-            detector = get_video_detector(settings.VIDEO_MODEL_ARCH)
+            detector = get_video_detector(video_architecture_for(runtime), runtime)
             payload = detector.analyze_file(
                 str(media_path),
                 max_duration_seconds=float(settings.MAX_VIDEO_DURATION_SECONDS),

@@ -92,13 +92,37 @@ cd frontend && npm test && npm run build
 
 ## Runtime memory requirement
 
-Model inference imports PyTorch and peaks above 1 GiB for an audio file (about 1.1 GiB resident, 1.3 GiB peak) and similar for video. Importing PyTorch alone settles at about 530 MiB resident. A 512 MiB instance (for example a Render free web service) cannot run analysis: the kernel kills the container when inference starts.
+There are two inference runtimes. `INFERENCE_RUNTIME` selects one: `auto` (default), `onnx` or `torch`.
 
-To keep the API alive on a small host, the job runner checks the cgroup memory limit before a local job starts. If the limit is below `MIN_ANALYSIS_MEMORY_MB` (default `1400`), it marks the job `FAILED` with a clear message and returns normally. The HTTP API and the other features keep working. The client shows the message inline.
+- `onnx` runs exported ONNX graphs through ONNX Runtime. It never loads PyTorch. Measured peak: about 150 MiB for an audio file, about 280 MiB for a video file, in a process of its own.
+- `torch` loads the PyTorch checkpoints. Importing PyTorch alone settles at about 530 MiB resident, and a file peaks above 1 GiB. This path needs a host with at least 2 GiB of RAM.
+- `auto` uses `onnx` when ONNX Runtime is installed, and falls back to `torch` when it is not.
 
-- Run analysis on a host with at least 2 GiB of RAM (for example a Render Standard instance).
-- On a host with enough memory, no setting is needed; `MIN_ANALYSIS_MEMORY_MB` only blocks the job when headroom is too low.
-- The deployed audio model is `aasist` (ASVspoof 2019 LA pretrained). The registered `cnn_logmel` checkpoint is `dev-v0.4.0`. The registered video `xception` checkpoint is `dev-v0.2.0`. All are reported with their honest status in `/api/v1/models`.
+Only `cnn_logmel` (audio) and `xception` (video) have ONNX graphs. When the runtime is `onnx` and the configured architecture has no graph, the service serves the exported model and logs a warning. AASIST stays on the `torch` path and is never replaced there.
+
+On a small host the local task backend also isolates memory:
+
+- Each analysis job runs in a short-lived child process that exits when the job ends.
+- Media probing at upload runs in a child process too, so the API process does not hold OpenCV and SoundFile.
+- Only one local analysis job runs at a time when the container limit is below 1 GiB.
+- Before a local job starts, the runner compares the cgroup limit and headroom with `MIN_ANALYSIS_MEMORY_MB` (torch, default `1400`) or `MIN_ANALYSIS_MEMORY_MB_ONNX` (onnx, default `300`). If memory is too low, the job is marked `FAILED` with a clear message and the API keeps working.
+
+Regenerate the ONNX graphs after a checkpoint change:
+
+```bash
+.venv/bin/python scripts/export_onnx_models.py
+```
+
+The script checks logit parity against PyTorch and fails if the difference is above `1e-3`. The graphs are written to `ml/artifacts/onnx/`. The exporter needs `torch` and `onnx`; the server needs `onnxruntime` only.
+
+Settings for a 512 MiB instance:
+
+```bash
+INFERENCE_RUNTIME=onnx
+AUDIO_MODEL_ARCH=cnn_logmel
+```
+
+The deployed audio model is `aasist` (ASVspoof 2019 LA pretrained) on the torch path. The registered `cnn_logmel` checkpoint is `dev-v0.4.0`. The registered video `xception` checkpoint is `dev-v0.2.0`. All are reported with their honest status in `/api/v1/models`, which also reports the active runtime.
 
 ## Docker Compose production profile
 

@@ -11,8 +11,6 @@ from __future__ import annotations
 from functools import lru_cache
 
 import numpy as np
-import torch
-import torchaudio
 
 from ml.shared.inference.common import finite_round
 
@@ -26,7 +24,11 @@ WIN_LENGTH = 400
 
 
 @lru_cache(maxsize=8)
-def _mel_transform(sample_rate: int, n_mels: int) -> torchaudio.transforms.MelSpectrogram:
+def _mel_transform(sample_rate: int, n_mels: int):
+    # Imported lazily: PyTorch costs about 530 MiB of memory, and the torch-free
+    # ONNX runtime path must not load it.
+    import torchaudio
+
     return torchaudio.transforms.MelSpectrogram(
         sample_rate=sample_rate,
         n_fft=N_FFT,
@@ -42,7 +44,9 @@ def _mel_transform(sample_rate: int, n_mels: int) -> torchaudio.transforms.MelSp
 
 
 @lru_cache(maxsize=8)
-def _db_transform(top_db: int = 80) -> torchaudio.transforms.AmplitudeToDB:
+def _db_transform(top_db: int = 80):
+    import torchaudio
+
     return torchaudio.transforms.AmplitudeToDB(stype="power", top_db=top_db)
 
 
@@ -53,6 +57,8 @@ def log_mel_spectrogram(samples: np.ndarray, sample_rate: int = SAMPLE_RATE, n_m
         raise ValueError("log_mel_spectrogram expects a mono 1-D waveform")
     if x.size == 0:
         raise ValueError("log_mel_spectrogram expects a non-empty waveform")
+    import torch
+
     with torch.no_grad():
         tensor = torch.from_numpy(np.ascontiguousarray(x))[None, :]
         mel = _mel_transform(sample_rate, n_mels)(tensor)

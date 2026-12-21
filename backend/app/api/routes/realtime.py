@@ -16,11 +16,17 @@ from app.core.security import TokenError, decode_token
 from app.database.session import SessionLocal
 from app.models.entities import User
 from app.services.audit import write_audit
-from app.services.job_processor import get_audio_detector, get_video_detector
+from app.services.job_processor import (
+    audio_architecture_for,
+    get_audio_detector,
+    get_inference_runtime,
+    get_video_detector,
+    video_architecture_for,
+)
 from ml.shared.inference.common import ModelNotAvailable
-from realtime.audio_stream import AudioStreamProcessor
-from realtime.stream_manager import StreamConfig, serve_stream
-from realtime.video_stream import VideoStreamProcessor
+
+# The stream processors are imported inside the handlers. Their audio and video
+# modules load SciPy and OpenCV, which a small instance must not hold at rest.
 
 logger = logging.getLogger("app.realtime")
 router = APIRouter(prefix="/realtime", tags=["realtime"])
@@ -126,7 +132,9 @@ def _record_stream_audit(user_id: int, mode: str, stats: dict) -> None:
         db.close()
 
 
-def _stream_config() -> StreamConfig:
+def _stream_config():
+    from realtime.stream_manager import StreamConfig
+
     return StreamConfig(
         max_queue=settings.WS_MAX_QUEUE,
         idle_timeout_seconds=settings.WS_IDLE_TIMEOUT_SECONDS,
@@ -140,8 +148,11 @@ async def realtime_audio(websocket: WebSocket):
     user = await _handshake(websocket, "audio")
     if user is None:
         return
+    from realtime.audio_stream import AudioStreamProcessor
+
     try:
-        detector = await asyncio.to_thread(get_audio_detector, settings.AUDIO_MODEL_ARCH)
+        runtime = get_inference_runtime()
+        detector = await asyncio.to_thread(get_audio_detector, audio_architecture_for(runtime), runtime)
     except (ModelNotAvailable, Exception) as exc:  # noqa: BLE001
         logger.error("Audio detector unavailable for realtime: %s", exc)
         await _reject(websocket, 1011, "Audio model is not available on the server.", "MODEL_UNAVAILABLE")
@@ -164,8 +175,11 @@ async def realtime_video(websocket: WebSocket):
     user = await _handshake(websocket, "video")
     if user is None:
         return
+    from realtime.video_stream import VideoStreamProcessor
+
     try:
-        detector = await asyncio.to_thread(get_video_detector, settings.VIDEO_MODEL_ARCH)
+        runtime = get_inference_runtime()
+        detector = await asyncio.to_thread(get_video_detector, video_architecture_for(runtime), runtime)
     except (ModelNotAvailable, Exception) as exc:  # noqa: BLE001
         logger.error("Video detector unavailable for realtime: %s", exc)
         await _reject(websocket, 1011, "Video model is not available on the server.", "MODEL_UNAVAILABLE")

@@ -85,10 +85,29 @@ def serialize_model_version(row: ModelVersion) -> dict[str, Any]:
     }
 
 
+def _runtime_summary() -> dict[str, Any]:
+    """Report the inference runtime that actually serves analysis."""
+    from app.services.job_processor import audio_architecture_for, get_inference_runtime, video_architecture_for
+
+    runtime = get_inference_runtime()
+    return {
+        "runtime": runtime,
+        "requested": settings.INFERENCE_RUNTIME,
+        "audio_architecture": audio_architecture_for(runtime),
+        "video_architecture": video_architecture_for(runtime),
+        "note": (
+            "The onnx runtime uses exported ONNX graphs and does not load PyTorch. "
+            "The torch runtime loads the PyTorch checkpoints."
+        ),
+    }
+
+
 def models_payload(db: DBSession) -> dict[str, Any]:
     rows = sync_model_versions(db)
     payload = registry_summary(str(settings.model_artifact_root))
-    payload["defaults"] = {"audio": settings.AUDIO_MODEL_ARCH, "video": settings.VIDEO_MODEL_ARCH}
+    inference = _runtime_summary()
+    payload["inference"] = inference
+    payload["defaults"] = {"audio": inference["audio_architecture"], "video": inference["video_architecture"]}
     payload["database_records"] = [serialize_model_version(r) for r in rows]
     payload["separation_policy"] = (
         "Audio and video are independent pipelines with separate checkpoints, thresholds and results. "

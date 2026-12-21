@@ -18,28 +18,53 @@ _executor: ThreadPoolExecutor | None = None
 def _get_executor() -> ThreadPoolExecutor:
     global _executor
     if _executor is None:
-        _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="analysis-worker")
+        # One local worker on a small host: two concurrent analyses do not fit
+        # the memory limit. Larger hosts keep the parallel pool.
+        from app.core.memory import container_memory_limit_mb
+
+        limit = container_memory_limit_mb()
+        workers = 1 if limit is not None and limit < 1024 else 2
+        _executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="analysis-worker")
     return _executor
 
 
-def _run_local(job_id: int) -> None:
+def _child_run_job(job_id: int) -> None:
+    """Entry point for the short-lived analysis process."""
     from app.services import job_processor
 
+    job_processor.process_job(job_id)
+
+
+def _run_local(job_id: int) -> None:
+    """Run one analysis in a child process that exits when the job is done.
+
+    The web process then keeps its small memory footprint. Both inference
+    libraries (OpenCV, SoundFile, ONNX Runtime) live only in the child, so a
+    small instance can run analysis without the kernel killing the API.
+    """
+    import multiprocessing
+
     try:
-        job_processor.process_job(job_id)
+        ctx = multiprocessing.get_context("spawn")
+        proc = ctx.Process(target=_child_run_job, args=(job_id,), name="analysis-worker", daemon=False)
+        proc.start()
+        proc.join()
+        if proc.exitcode != 0:
+            logger.error("Analysis worker for job %s exited with code %s", job_id, proc.exitcode)
     except Exception:  # pragma: no cover - process_job handles its own errors
         logger.exception("Local worker crashed for job %s", job_id)
-    finally:
-        # Release cached detectors so a long-lived process does not hold both
-        # models in memory at the same time.
-        try:
-            job_processor.get_audio_detector.cache_clear()
-            job_processor.get_video_detector.cache_clear()
-            import gc
 
-            gc.collect()
-        except Exception:  # pragma: no cover
-            pass
+
+def _analysis_memory_requirement() -> int:
+    """Memory the selected inference runtime needs, in MiB."""
+    try:
+        from app.services.job_processor import get_inference_runtime
+
+        if get_inference_runtime() == "onnx":
+            return settings.MIN_ANALYSIS_MEMORY_MB_ONNX
+    except Exception:  # pragma: no cover - fall back to the PyTorch requirement
+        pass
+    return settings.MIN_ANALYSIS_MEMORY_MB
 
 
 def _mark_dispatch_failed(job_id: int, message: str) -> None:
@@ -66,7 +91,7 @@ def dispatch_job(job_id: int) -> None:
     if backend == "sync":
         return
     if backend == "local":
-        ok, reason = has_memory_for_analysis(settings.MIN_ANALYSIS_MEMORY_MB)
+        ok, reason = has_memory_for_analysis(_analysis_memory_requirement())
         if not ok:
             logger.error("Refusing analysis job %s: %s", job_id, reason)
             _mark_dispatch_failed(job_id, reason)

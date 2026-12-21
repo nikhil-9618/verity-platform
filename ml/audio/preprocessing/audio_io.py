@@ -15,7 +15,6 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import resample_poly
 
 TARGET_SAMPLE_RATE = 16_000
 
@@ -44,6 +43,9 @@ def _to_mono(data: np.ndarray) -> np.ndarray:
 def _resample(samples: np.ndarray, source_sr: int, target_sr: int) -> np.ndarray:
     if source_sr == target_sr:
         return samples
+    # Imported here so a 16 kHz file does not load SciPy on a small host.
+    from scipy.signal import resample_poly
+
     g = math.gcd(int(source_sr), int(target_sr))
     up, down = target_sr // g, source_sr // g
     out = resample_poly(samples, up, down).astype(np.float32)

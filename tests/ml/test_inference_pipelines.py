@@ -64,7 +64,9 @@ def test_video_xception_face_pipeline_on_fixtures(tmp_path):
     assert len(face_frames) >= 3
     assert genuine["video"]["face_detector"] in ("yunet", "haar")
     assert genuine["temporal_consistency"]["model_based"] is False
-    assert genuine["evidence"]
+    # A GENUINE video has no suspicious-frame evidence. Evidence items are only
+    # produced for suspicious frames or temporal-consistency flags.
+    assert all(item["type"] != "VIDEO_FRAME" for item in genuine["evidence"])
 
     manipulated = detector.analyze_file(str(FIXTURE_VIDEO_MANIPULATED), artifact_dir=str(tmp_path / "manip_artifacts"))
     assert manipulated["classification"] == "SUSPICIOUS"

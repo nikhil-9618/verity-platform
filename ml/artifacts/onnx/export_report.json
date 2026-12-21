@@ -1,0 +1,21 @@
+{
+  "audio": {
+    "path": "ml/artifacts/onnx/audio_cnn_logmel.onnx",
+    "size_bytes": 394057,
+    "sha256": "e423a35e0b2516c6916446036ae41ae0465c32fdbef314414ee56b07924458fa",
+    "parity_max_abs_logit_diff": 1.907e-06,
+    "parity_waveform_max_abs_logit_diff": 6.87e-07,
+    "parity_numpy_mel_max_abs_db_diff": 0.000195,
+    "tolerance": 0.001
+  },
+  "video": {
+    "path": "ml/artifacts/onnx/video_xception.onnx",
+    "size_bytes": 5622038,
+    "sha256": "626c386111bf8beabd468da3beba97261a6e6861c2004af28216f5d1cd01f2cd",
+    "parity_max_abs_logit_diff": 3.815e-06,
+    "tolerance": 0.001,
+    "image_size": 160,
+    "width_scale": 0.25
+  },
+  "onnxruntime_version": "1.20.1"
+}

@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     CELERY_BROKER_URL: str = "redis://localhost:6379/0"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
+    # torch keeps the pretrained AASIST audio model. Set onnx on a host with
+    # torch keeps the pretrained AASIST audio model. Set onnx on a host with
+    # little memory: it runs the exported graphs and never loads PyTorch.
+    # auto picks onnx when ONNX Runtime is installed.
+    INFERENCE_RUNTIME: str = "torch"  # auto | onnx | torch
     TASK_BACKEND: str = "local"  # local | celery | sync
     AUTO_CREATE_TABLES: bool = True
 
@@ -54,6 +59,16 @@ class Settings(BaseSettings):
     # Refuse to start a job below this headroom so a small host fails cleanly
     # instead of the kernel killing the whole API process.
     MIN_ANALYSIS_MEMORY_MB: int = 1400
+    # The torch-free ONNX path needs far less memory than the PyTorch path.
+    MIN_ANALYSIS_MEMORY_MB_ONNX: int = 300
+
+    @field_validator("INFERENCE_RUNTIME")
+    @classmethod
+    def _check_inference_runtime(cls, value: str) -> str:
+        value = value.lower()
+        if value not in ("auto", "onnx", "torch"):
+            raise ValueError("INFERENCE_RUNTIME must be auto, onnx or torch")
+        return value
 
     RATE_LIMIT_PER_MINUTE: int = 240
     AUTH_RATE_LIMIT_PER_MINUTE: int = 20
