@@ -47,9 +47,9 @@ export function EvidenceImage({
   }
 
   return (
-    <div className={`relative w-full overflow-hidden bg-ink-950/40 ${className}`} data-testid="evidence-image">
+    <div className={`relative flex min-h-[96px] w-full items-center justify-center overflow-hidden bg-ink-950/40 ${className}`} data-testid="evidence-image">
       {status === 'loading' && (
-        <div className="flex min-h-[96px] w-full items-center justify-center gap-2 text-[11px] text-slate-500">
+        <div className="absolute inset-0 flex w-full items-center justify-center gap-2 text-[11px] text-slate-500" aria-live="polite">
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
           <span>Loading evidence image…</span>
         </div>
@@ -57,11 +57,10 @@ export function EvidenceImage({
       <img
         src={url}
         alt={alt}
-        loading="lazy"
         decoding="async"
         onLoad={() => setStatus('ready')}
         onError={() => setStatus('error')}
-        className={`${imgClassName} ${status === 'ready' ? '' : 'absolute h-px w-px opacity-0'}`}
+        className={`${imgClassName} ${status === 'ready' ? '' : 'opacity-0'}`}
       />
     </div>
   );
