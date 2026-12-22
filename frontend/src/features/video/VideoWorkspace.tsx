@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   Video,
 } from 'lucide-react';
+import { EvidenceImage } from '../../components/EvidenceImage';
 import { FileDropzone } from '../../components/FileDropzone';
 import { FrameTimelineChart } from '../../components/charts';
 import {
@@ -31,6 +32,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useJobPolling } from '../../hooks/useJobPolling';
 import { api, errorMessage } from '../../services/api';
+import { resolveMediaUrl } from '../../services/mediaUrl';
 import type { AnalysisJobDetail, MediaFile } from '../../types';
 import { formatDateTime, formatMs, formatScore, formatSeconds } from '../../utils/format';
 
@@ -76,6 +78,7 @@ function VideoResultView({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const media = job.media ?? result.media;
+  const videoUrl = resolveMediaUrl(media?.content_url);
   const frameEvidence = result.evidence.filter((e) => e.type === 'VIDEO_FRAME' && e.artifact_url);
   const timelineImage = result.evidence.find((e) => e.type === 'VIDEO_TIMELINE' && e.artifact_url);
   const temporalEvents = Array.isArray(result.temporal_consistency?.events) ? result.temporal_consistency.events : [];
@@ -200,12 +203,12 @@ function VideoResultView({
         <Card>
           <CardHeader kicker="Playback" title="Video preview" icon={Film} description="Private media served through a short-lived signed link. Playback is for analyst review only." />
           <div className="space-y-2.5 p-3">
-            {media?.content_url ? (
+            {videoUrl ? (
               <video
                 ref={videoRef}
                 controls
                 preload="metadata"
-                src={media.content_url}
+                src={videoUrl}
                 onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
                 className="max-h-[360px] w-full rounded-sm border border-slate-800 bg-black"
                 aria-label="Video playback"
@@ -231,7 +234,12 @@ function VideoResultView({
                     className="w-24 shrink-0 border border-slate-800 bg-ink-950 text-left hover:border-cyan-500/50"
                     title={`Seek to ${formatSeconds(item.start_seconds)}`}
                   >
-                    <img src={item.artifact_url ?? ''} alt="" className="h-14 w-full object-cover" />
+                    <img
+                      src={resolveMediaUrl(item.artifact_url) ?? undefined}
+                      alt=""
+                      loading="lazy"
+                      className="h-14 w-full object-cover"
+                    />
                     <span className="block px-1 py-0.5 font-mono text-[10px] text-slate-400">{formatSeconds(item.start_seconds)}</span>
                   </button>
                 ))}
@@ -284,10 +292,10 @@ function VideoResultView({
           {timelineImage?.artifact_url && (
             <div>
               <p className="kicker mb-2">Saved timeline montage</p>
-              <img
+              <EvidenceImage
                 src={timelineImage.artifact_url}
                 alt="Saved timeline montage of sampled video frames with face boxes and scores"
-                className="w-full rounded-xl border border-slate-800 bg-ink-950 object-contain"
+                className="rounded-xl border border-slate-800 bg-ink-950"
               />
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{timelineImage.description}</p>
             </div>
@@ -302,10 +310,12 @@ function VideoResultView({
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {frameEvidence.map((item) => (
                   <figure key={item.id} className="panel-soft overflow-hidden">
-                    <img
-                      src={item.artifact_url ?? ''}
+                    <EvidenceImage
+                      src={item.artifact_url}
                       alt={`Saved face crop at ${formatSeconds(item.start_seconds)}`}
-                      className="aspect-video w-full bg-ink-950 object-contain"
+                      className="bg-ink-950"
+                      imgClassName="aspect-video w-full object-contain"
+                      fallbackLabel="This face crop could not be loaded. Use Refresh links to request new signed links."
                     />
                     <figcaption className="space-y-1.5 p-3">
                       <div className="flex items-center justify-between gap-2">

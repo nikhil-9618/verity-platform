@@ -60,6 +60,30 @@ async function parseBody(response: Response): Promise<any> {
   }
 }
 
+/**
+ * Local hint that this browser had a session. The refresh token itself is an
+ * httpOnly cookie and cannot be read here. Without the hint, a first visit
+ * would call /auth/refresh with no cookie and log an expected 401.
+ */
+export const SESSION_HINT_KEY = 'deepfake.session';
+
+export function hasSessionHint(): boolean {
+  try {
+    return window.localStorage.getItem(SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setSessionHint(active: boolean): void {
+  try {
+    if (active) window.localStorage.setItem(SESSION_HINT_KEY, '1');
+    else window.localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Private mode or a blocked storage API: the session still works in memory.
+  }
+}
+
 let refreshPromise: Promise<AuthUser | null> | null = null;
 
 export async function refreshSession(): Promise<AuthUser | null> {
@@ -72,14 +96,23 @@ export async function refreshSession(): Promise<AuthUser | null> {
           credentials: 'include',
           body: '{}',
         });
+        if (response.status === 204) {
+          // The server says there is no session cookie. This is not an error.
+          setAccessToken(null);
+          setSessionHint(false);
+          return null;
+        }
         if (!response.ok) {
           setAccessToken(null);
+          if (response.status === 401 || response.status === 403) setSessionHint(false);
           return null;
         }
         const data = await response.json();
         setAccessToken(data.access_token ?? null);
+        setSessionHint(Boolean(data.access_token));
         return (data.user as AuthUser) ?? null;
       } catch {
+        // The server was unreachable; keep the hint so a later load can retry.
         setAccessToken(null);
         return null;
       } finally {

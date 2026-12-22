@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   Volume2,
 } from 'lucide-react';
+import { EvidenceImage } from '../../components/EvidenceImage';
 import { FileDropzone } from '../../components/FileDropzone';
 import { Spectrogram } from '../../components/Spectrogram';
 import { WaveformChart } from '../../components/charts';
@@ -32,8 +33,10 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useJobPolling } from '../../hooks/useJobPolling';
 import { api, errorMessage } from '../../services/api';
+import { resolveMediaUrl } from '../../services/mediaUrl';
 import type { AnalysisJobDetail, MediaFile } from '../../types';
 import { formatClock, formatDateTime, formatMs, formatScore, formatSeconds } from '../../utils/format';
+import { formatSuspiciousWindow, parseSuspiciousWindows } from '../../utils/suspiciousWindows';
 
 const STEPS = [
   'Validate file type, extension and binary signature.',
@@ -97,6 +100,8 @@ function AudioResultView({
   const navigate = useNavigate();
   const media = job.media ?? result.media;
   const suspiciousSegments = result.segments.filter((s) => s.classification === 'SUSPICIOUS');
+  const suspiciousWindows = parseSuspiciousWindows(result.suspicious_timestamps);
+  const audioUrl = resolveMediaUrl(media?.content_url);
   const spectrogramEvidence = result.evidence.find((e) => e.type === 'AUDIO_SPECTROGRAM' && e.artifact_url);
   const mfccMean = Array.isArray(result.features?.mfcc?.mean) ? (result.features.mfcc.mean as number[]).slice(0, 6) : [];
   const mfccStd = Array.isArray(result.features?.mfcc?.std) ? (result.features.mfcc.std as number[]).slice(0, 6) : [];
@@ -156,12 +161,15 @@ function AudioResultView({
               {result.reason ?? 'No explanation was recorded.'}
             </p>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">{result.score_interpretation}</p>
-            {result.suspicious_timestamps.length > 0 && (
+            {suspiciousWindows.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <span className="kicker">Suspicious windows</span>
-                {result.suspicious_timestamps.map((start, index) => (
-                  <span key={`${start}-${index}`} className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-mono text-[11px] text-rose-200">
-                    {Number(start).toFixed(2)} s
+                {suspiciousWindows.map((window) => (
+                  <span
+                    key={`${window.start_seconds}-${window.end_seconds}`}
+                    className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-mono text-[11px] text-rose-200"
+                  >
+                    {formatSuspiciousWindow(window)}
                   </span>
                 ))}
               </div>
@@ -199,8 +207,8 @@ function AudioResultView({
           <CardHeader kicker="Playback" title="Source recording" icon={Volume2} description="Private media, served through a short-lived signed link." />
           <div className="grid gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
             <div className="space-y-2">
-              {media?.content_url ? (
-                <audio controls preload="metadata" src={media.content_url} className="w-full" aria-label="Audio playback">
+              {audioUrl ? (
+                <audio controls preload="metadata" src={audioUrl} className="w-full" aria-label="Audio playback">
                   Your browser does not support audio playback.
                 </audio>
               ) : (
@@ -242,10 +250,11 @@ function AudioResultView({
                     Stored evidence items <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                   </a>
                 </div>
-                <img
+                <EvidenceImage
                   src={spectrogramEvidence.artifact_url}
                   alt="Saved Log-Mel spectrogram artifact with suspicious windows outlined"
-                  className="max-h-72 w-full rounded-lg border border-slate-800 object-contain"
+                  className="rounded-lg border border-slate-800"
+                  imgClassName="max-h-72 w-full object-contain"
                 />
                 <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{spectrogramEvidence.description}</p>
               </div>

@@ -55,6 +55,17 @@ export interface EvidenceItem {
   created_at: string;
 }
 
+export interface SuspiciousWindow {
+  start_seconds: number;
+  end_seconds: number;
+}
+
+export interface SuspiciousFrame {
+  timestamp_seconds: number;
+  frame_index: number;
+  score: number | null;
+}
+
 export interface SegmentResult {
   index?: number;
   start_seconds: number;
@@ -93,7 +104,7 @@ export interface AudioResult {
   window_seconds: number | null;
   hop_seconds: number | null;
   segments: SegmentResult[];
-  suspicious_timestamps: number[];
+  suspicious_timestamps: SuspiciousWindow[];
   waveform: { buckets?: Array<{ t: number; min: number; max: number }>; duration?: number; sample_rate?: number; [key: string]: any };
   spectrogram: { values?: number[][]; mel_bins?: number; time_bins?: number; duration_seconds?: number; db_min?: number; db_max?: number; scale?: string; note?: string; [key: string]: any };
   features: Record<string, any>;
@@ -128,7 +139,7 @@ export interface VideoResult {
   health_timeline?: Array<Record<string, any>>;
   frame_classifications: Array<Record<string, any>>;
   suspicious_frames: Array<Record<string, any>>;
-  suspicious_timestamps: number[];
+  suspicious_timestamps: SuspiciousFrame[];
   temporal_consistency: Record<string, any>;
   flags: string[];
   limitations: string[];

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, FileSearch, RefreshCw, X } from 'lucide-react';
 import { Alert, Badge, Button, EmptyState, LoadingPanel, PageHeader } from '../components/ui';
 import { api, errorMessage } from '../services/api';
+import { resolveMediaUrl } from '../services/mediaUrl';
 import type { EvidenceItem } from '../types';
 import { formatDateTime, formatScore, formatSeconds, prettyLabel } from '../utils/format';
 
@@ -161,11 +162,21 @@ export function EvidencePage() {
                       {item.artifact_url ? (
                         <button
                           type="button"
-                          onClick={() => setPreview({ url: item.artifact_url as string, alt: `${prettyLabel(item.type)} artifact for ${item.job_id ?? 'job'}` })}
+                          onClick={() =>
+                            setPreview({
+                              url: resolveMediaUrl(item.artifact_url) ?? '',
+                              alt: `${prettyLabel(item.type)} artifact for ${item.job_id ?? 'job'}`,
+                            })
+                          }
                           className="block h-9 w-12 overflow-hidden border border-slate-700 bg-ink-950"
                           aria-label="Open evidence image preview"
                         >
-                          <img src={item.artifact_url} alt="" className="h-full w-full object-cover" />
+                          <img
+                            src={resolveMediaUrl(item.artifact_url) ?? undefined}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
                         </button>
                       ) : (
                         <span className="flex h-9 w-12 items-center justify-center border border-slate-800 bg-ink-950 text-slate-600">
@@ -216,7 +227,12 @@ export function EvidencePage() {
                           size="sm"
                           variant="secondary"
                           icon={Eye}
-                          onClick={() => setPreview({ url: item.artifact_url as string, alt: `${prettyLabel(item.type)} artifact for ${item.job_id ?? 'job'}` })}
+                          onClick={() =>
+                            setPreview({
+                              url: resolveMediaUrl(item.artifact_url) ?? '',
+                              alt: `${prettyLabel(item.type)} artifact for ${item.job_id ?? 'job'}`,
+                            })
+                          }
                         >
                           Preview
                         </Button>
@@ -241,7 +257,11 @@ export function EvidencePage() {
               </button>
             </div>
             <div className="max-h-[78vh] overflow-auto bg-ink-950 p-3">
-              <img src={preview.url} alt={preview.alt} className="mx-auto max-h-[74vh] w-auto object-contain" />
+              {preview.url ? (
+                <img src={preview.url} alt={preview.alt} className="mx-auto block h-auto max-h-[74vh] w-auto max-w-full object-contain" />
+              ) : (
+                <p className="py-6 text-center text-xs text-slate-500">This evidence link is not available. Refresh the list to request new signed links.</p>
+              )}
             </div>
             <p className="border-t border-slate-800 px-3 py-2 text-[11px] text-slate-500">
               Raw stored evidence artifact. Visualizations are review aids, not proof of manipulation.

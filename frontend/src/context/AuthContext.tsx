@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, refreshSession, setAccessToken } from '../services/api';
+import { api, hasSessionHint, refreshSession, setAccessToken, setSessionHint } from '../services/api';
 import type { AuthResponse, AuthUser } from '../types';
 
 interface AuthContextValue {
@@ -19,6 +19,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    // First visit: there is no session hint, so do not call /auth/refresh.
+    // That avoids an expected 401 in the console for anonymous visitors.
+    if (!hasSessionHint()) {
+      setLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
     refreshSession()
       .then((sessionUser) => {
         if (!cancelled) setUser(sessionUser);
@@ -34,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const data = await api.post<AuthResponse>('/auth/login', { email, password }, false);
     setAccessToken(data.access_token);
+    setSessionHint(true);
     setUser(data.user);
     return data.user;
   }, []);
@@ -45,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       false,
     );
     setAccessToken(data.access_token);
+    setSessionHint(true);
     setUser(data.user);
     return data.user;
   }, []);
@@ -56,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Local session is cleared even when the server cannot be reached.
     }
     setAccessToken(null);
+    setSessionHint(false);
     setUser(null);
   }, []);
 
