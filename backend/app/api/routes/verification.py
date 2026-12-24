@@ -9,6 +9,7 @@ from app.api.deps import client_meta, get_current_user, require_analyst
 from app.core.timeutil import iso
 from app.database.session import get_db
 from app.models.entities import TrustedIdentity, User, VerificationSession
+from app.schemas.account import ChallengeDeliveryRequest
 from app.schemas.verification import TrustedIdentityCreate, VerificationEventRequest, VerificationSessionCreate
 from app.security.rate_limit import enforce_rate_limit
 from app.services.audit import write_audit
@@ -18,6 +19,7 @@ from app.services.verification_service import (
     confirm_challenge,
     confirm_registered_identity,
     create_session,
+    deliver_challenge,
     expire_if_needed,
     register_identity,
     serialize_identity,
@@ -102,7 +104,7 @@ def create_verification_session(payload: VerificationSessionCreate, request: Req
     enforce_rate_limit(request, "verification")
     ip, ua = client_meta(request)
     try:
-        session = create_session(
+        session, manual_code, delivery = create_session(
             db,
             user.id,
             claimed_identity=payload.claimed_identity,
@@ -112,11 +114,34 @@ def create_verification_session(payload: VerificationSessionCreate, request: Req
             trusted_identity_id=payload.trusted_identity_id,
             audio_job_id=payload.audio_job_id,
             video_job_id=payload.video_job_id,
+            challenge_delivery=getattr(payload, "challenge_delivery", "MANUAL") or "MANUAL",
             ip=ip,
             ua=ua,
         )
     except VerificationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return session_detail(db, session, manual_code=manual_code, delivery=delivery)
+
+
+@router.post("/{session_id}/deliver-challenge")
+def deliver_session_challenge(
+    session_id: int,
+    payload: ChallengeDeliveryRequest,
+    request: Request,
+    user: User = Depends(require_analyst),
+    db: DBSession = Depends(get_db),
+):
+    enforce_rate_limit(request, "challenge_delivery", 10)
+    session = _owned_session(db, user, session_id)
+    channel = (payload.channel or "EMAIL").strip().upper()
+    if channel != "EMAIL":
+        raise HTTPException(status_code=422, detail="Only EMAIL delivery is supported. Use the manual challenge for other channels.")
+    ip, ua = client_meta(request)
+    try:
+        deliver_challenge(db, session, user.id, ip, ua)
+    except VerificationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    db.refresh(session)
     return session_detail(db, session)
 
 

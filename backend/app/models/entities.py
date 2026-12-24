@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     event,
+    text,
 )
 from sqlalchemy.orm import relationship
 
@@ -53,6 +54,8 @@ class User(Base):
     role_id = Column(Integer, ForeignKey("roles.id", ondelete="RESTRICT"), nullable=False, index=True)
     is_active = Column(Boolean, nullable=False, default=True)
     token_version = Column(Integer, nullable=False, default=1)
+    email_verified = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
     created_at = _ts("created_at")
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 
@@ -63,6 +66,7 @@ class User(Base):
     sessions = relationship("VerificationSession", back_populates="owner", passive_deletes=True)
     reports = relationship("Report", back_populates="owner", passive_deletes=True)
     refresh_tokens = relationship("RefreshToken", back_populates="user", passive_deletes=True)
+    one_time_tokens = relationship("OneTimeToken", back_populates="user", passive_deletes=True)
 
 
 class MediaFile(Base):
@@ -250,9 +254,14 @@ class VerificationSession(Base):
     request_indicators = Column(JSON, nullable=False, default=list)
     indicator_details = Column(JSON, nullable=False, default=list)
     recommended_action = Column(JSON, nullable=False, default=list)
-    challenge_code = Column(String(32), nullable=True)  # one-time human challenge, not a credential
+    # Legacy plain-text column. New sessions store only the salted hash below.
+    challenge_code = Column(String(32), nullable=True)
     challenge_salt = Column(String(64), nullable=True)
     challenge_hash = Column(String(128), nullable=True)
+    challenge_delivery = Column(String(16), nullable=True)  # MANUAL | EMAIL
+    challenge_delivery_status = Column(String(24), nullable=True)  # NOT_DELIVERED | SENT | FAILED | SKIPPED
+    challenge_delivered_at = Column(DateTime(timezone=True), nullable=True)
+    challenge_recipient_masked = Column(String(255), nullable=True)
     callback_reference = Column(String(24), nullable=True)
     failed_attempts = Column(Integer, nullable=False, default=0)
     max_attempts = Column(Integer, nullable=False, default=5)
@@ -333,6 +342,47 @@ class ModelVersion(Base):
     created_at = _ts("created_at")
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
     __table_args__ = (UniqueConstraint("media_type", "architecture", "version", name="uq_model_version"),)
+
+
+class OneTimeToken(Base):
+    """Single-use token for email verification or password reset.
+
+    Only the keyed hash is stored. The raw value exists in the email link and
+    in the memory of the request that created it.
+    """
+
+    __tablename__ = "one_time_tokens"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    purpose = Column(String(32), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    request_ip = Column(String(64), nullable=True)
+    created_at = _ts("created_at")
+
+    user = relationship("User", back_populates="one_time_tokens")
+    __table_args__ = (
+        CheckConstraint("purpose IN ('EMAIL_VERIFICATION','PASSWORD_RESET')", name="ck_token_purpose"),
+        Index("ix_token_user_purpose", "user_id", "purpose"),
+    )
+
+
+class EmailDelivery(Base):
+    """Delivery attempt record. Never stores tokens, links or message bodies."""
+
+    __tablename__ = "email_deliveries"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    purpose = Column(String(32), nullable=False, index=True)
+    recipient_masked = Column(String(255), nullable=False)
+    provider = Column(String(32), nullable=False)
+    status = Column(String(24), nullable=False)
+    provider_message_id = Column(String(128), nullable=True)
+    error_code = Column(String(80), nullable=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    created_at = _ts("created_at")
+    __table_args__ = (Index("ix_email_delivery_created", "created_at"),)
 
 
 class RefreshToken(Base):

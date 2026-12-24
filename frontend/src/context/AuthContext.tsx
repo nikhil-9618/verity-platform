@@ -1,12 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, hasSessionHint, refreshSession, setAccessToken, setSessionHint } from '../services/api';
-import type { AuthResponse, AuthUser } from '../types';
+import type { AuthResponse, AuthUser, RegisterResponse } from '../types';
+
+export interface RegisterOutcome {
+  user: AuthUser;
+  verificationRequired: boolean;
+  delivery: RegisterResponse['email_delivery'] | null;
+  message: string;
+}
 
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
-  register: (fullName: string, email: string, password: string) => Promise<AuthUser>;
+  register: (fullName: string, email: string, password: string) => Promise<RegisterOutcome>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<AuthUser | null>;
 }
@@ -41,22 +48,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await api.post<AuthResponse>('/auth/login', { email, password }, false);
-    setAccessToken(data.access_token);
-    setSessionHint(true);
+    setAccessToken(data.access_token ?? null);
+    setSessionHint(Boolean(data.access_token));
     setUser(data.user);
     return data.user;
   }, []);
 
-  const register = useCallback(async (fullName: string, email: string, password: string) => {
-    const data = await api.post<AuthResponse>(
+  const register = useCallback(async (fullName: string, email: string, password: string): Promise<RegisterOutcome> => {
+    const data = await api.post<RegisterResponse>(
       '/auth/register',
       { full_name: fullName, email, password },
       false,
     );
-    setAccessToken(data.access_token);
-    setSessionHint(true);
-    setUser(data.user);
-    return data.user;
+    if (data.access_token) {
+      // Email verification is disabled on this deployment.
+      setAccessToken(data.access_token);
+      setSessionHint(true);
+      setUser(data.user);
+    }
+    return {
+      user: data.user,
+      verificationRequired: Boolean(data.verification_required),
+      delivery: data.email_delivery ?? null,
+      message: data.message,
+    };
   }, []);
 
   const logout = useCallback(async () => {

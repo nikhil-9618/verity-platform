@@ -20,6 +20,12 @@ x-backend-env: &backend-env
   CORS_ORIGINS: ${PUBLIC_ORIGIN:-https://localhost}
   BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
   BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+  REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-true}
+  FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-https://localhost}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-disabled}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Deepfake Verification Platform}
 
 x-backend-service: &backend-service
   build: *backend-build

@@ -165,6 +165,36 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
+def new_url_token(nbytes: int = 32) -> str:
+    """Create a random, URL-safe, single-use token."""
+    return secrets.token_urlsafe(nbytes)
+
+
+def hash_url_token(token: str) -> str:
+    """Keyed hash of a one-time token. Only this value is stored."""
+    key = settings.SECRET_KEY.encode("utf-8")
+    return hmac.new(key, token.strip().encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def mask_email(value: str) -> str:
+    """Show just enough of an address to identify it, never the full value."""
+    address = (value or "").strip()
+    if "@" not in address:
+        return _mask_identifier(address)
+    local, domain = address.split("@", 1)
+    if len(local) <= 2:
+        masked_local = "*" * max(1, len(local))
+    else:
+        masked_local = local[0] + "*" * (len(local) - 2) + local[-1]
+    return f"{masked_local}@{domain}"
+
+
+def _mask_identifier(value: str) -> str:
+    if len(value) <= 4:
+        return "****"
+    return value[:2] + "*" * max(3, len(value) - 4) + value[-2:]
+
+
 def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

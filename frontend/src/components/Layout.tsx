@@ -11,6 +11,7 @@ import {
   Radio,
   Settings,
   ShieldCheck,
+  UserCog,
   Video,
   X,
   type LucideIcon,
@@ -67,6 +68,15 @@ function currentPageLabel(pathname: string): string {
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
+  const { user } = useAuth();
+  const groups =
+    user?.role === 'ADMIN'
+      ? [
+          ...NAV_GROUPS.slice(0, 2),
+          { title: 'Administration', items: [{ to: '/admin', label: 'Users & audit', icon: UserCog }] },
+          ...NAV_GROUPS.slice(2),
+        ]
+      : NAV_GROUPS;
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-12 items-center gap-2 border-b border-slate-800 px-3">
@@ -78,7 +88,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="scroll-thin flex-1 overflow-y-auto px-2 py-3" aria-label="Main navigation">
-        {NAV_GROUPS.map((group) => (
+        {groups.map((group) => (
           <div key={group.title} className="mb-4">
             <p className="mb-1 px-2 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">
               {group.title}

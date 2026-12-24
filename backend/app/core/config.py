@@ -84,6 +84,39 @@ class Settings(BaseSettings):
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     BOOTSTRAP_ADMIN_PASSWORD: str = ""
 
+    # --- Account verification and password recovery ---
+    REQUIRE_EMAIL_VERIFICATION: bool = True
+    EMAIL_VERIFICATION_TTL_MINUTES: int = 60 * 24
+    PASSWORD_RESET_TTL_MINUTES: int = 30
+    # Public origin of the frontend. Action links are built from it.
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
+
+    # --- Transactional email ---
+    # development: never sends, records NOT_DELIVERED. resend: Resend API.
+    # disabled: records SKIPPED. smtp is reserved for a future adapter.
+    EMAIL_PROVIDER: str = "development"
+    RESEND_API_KEY: str = ""
+    EMAIL_FROM: str = ""
+    EMAIL_FROM_NAME: str = "Deepfake Verification Platform"
+    EMAIL_TIMEOUT_SECONDS: float = 10.0
+    EMAIL_MAX_ATTEMPTS: int = 3
+    EMAIL_RETRY_BACKOFF_SECONDS: float = 0.5
+    RESEND_API_URL: str = "https://api.resend.com/emails"
+
+    # --- Database connection pool (PostgreSQL) ---
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 5
+    DB_POOL_TIMEOUT_SECONDS: int = 10
+    RUN_MIGRATIONS_ON_START: bool = False
+
+    @field_validator("EMAIL_PROVIDER")
+    @classmethod
+    def _check_email_provider(cls, value: str) -> str:
+        value = value.strip().lower() or "disabled"
+        if value not in ("development", "resend", "smtp", "disabled"):
+            raise ValueError("EMAIL_PROVIDER must be development, resend, smtp or disabled")
+        return value
+
     @field_validator("TASK_BACKEND")
     @classmethod
     def _check_task_backend(cls, value: str) -> str:
@@ -119,6 +152,16 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.ENVIRONMENT.lower() in ("production", "prod")
+
+    @property
+    def frontend_base_url(self) -> str:
+        return self.FRONTEND_BASE_URL.rstrip("/")
+
+    @property
+    def email_configured(self) -> bool:
+        if self.EMAIL_PROVIDER == "resend":
+            return bool(self.RESEND_API_KEY and self.EMAIL_FROM)
+        return self.EMAIL_PROVIDER in ("development", "smtp", "disabled")
 
     def validate_runtime(self) -> None:
         if self.is_production:

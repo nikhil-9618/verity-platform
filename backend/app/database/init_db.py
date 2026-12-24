@@ -12,6 +12,7 @@ from app.database.base import Base
 from app.database.session import SessionLocal, engine
 from app.models.entities import Role, User
 from app.core.timeutil import utcnow
+from app.services.audit import write_audit
 
 logger = logging.getLogger("app.init")
 
@@ -60,9 +61,20 @@ def seed_roles(db=None) -> None:
 
 
 def bootstrap_admin() -> None:
+    """Create the first ADMIN once. Idempotent and never overwrites an account."""
     email = normalize_email(settings.BOOTSTRAP_ADMIN_EMAIL or "")
     password = settings.BOOTSTRAP_ADMIN_PASSWORD or ""
+    if not email and not password:
+        logger.warning(
+            "No bootstrap admin configured (BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD are unset). "
+            "No admin account was created. No default credentials exist."
+        )
+        return
     if not email or not password:
+        logger.warning(
+            "Bootstrap admin is incomplete: set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD. "
+            "No admin account was created."
+        )
         return
     problems = validate_password_strength(password)
     if problems:
@@ -72,6 +84,15 @@ def bootstrap_admin() -> None:
     try:
         existing = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
         if existing is not None:
+            role_name = existing.role.name if existing.role else None
+            if role_name == "ADMIN":
+                logger.info("Bootstrap admin already exists for %s. Password and role were not changed.", email)
+            else:
+                logger.warning(
+                    "BOOTSTRAP_ADMIN_EMAIL belongs to an existing account with role %s. "
+                    "It was not promoted or modified. Use the admin API to change roles.",
+                    role_name,
+                )
             return
         admin_role = db.execute(select(Role).where(Role.name == "ADMIN")).scalar_one_or_none()
         if admin_role is None:
@@ -84,11 +105,24 @@ def bootstrap_admin() -> None:
             role_id=admin_role.id,
             is_active=True,
             token_version=1,
+            # The bootstrap identity is trusted by the deployment operator.
+            email_verified=True,
+            email_verified_at=utcnow(),
         )
         try:
             with db.begin_nested():
                 db.add(user)
                 db.flush()
+                write_audit(
+                    db,
+                    "admin.bootstrap_created",
+                    "user",
+                    user.id,
+                    user.id,
+                    {"role": "ADMIN", "email_verified": True, "source": "environment"},
+                    None,
+                    None,
+                )
             db.commit()
             logger.info("Bootstrap admin account created for %s", email)
         except IntegrityError:

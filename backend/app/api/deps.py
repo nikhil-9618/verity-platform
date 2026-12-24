@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session as DBSession
 
+from app.core.config import settings
 from app.core.net import client_ip
 from app.core.security import TokenError, decode_token
 from app.database.session import get_db
@@ -42,6 +43,14 @@ def get_current_user(
         raise _unauthorized("Account is unavailable")
     if int(payload.get("tv", -1)) != int(user.token_version):
         raise _unauthorized("Session has been revoked")
+    # Verification is re-checked in the database on every request. The token and
+    # the frontend are never trusted for this.
+    if settings.REQUIRE_EMAIL_VERIFICATION and not user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email verification is required before this account can use protected features.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     current_role = user.role.name if user.role else ""
     if payload.get("role") != current_role:
         raise _unauthorized("Token role is no longer valid")

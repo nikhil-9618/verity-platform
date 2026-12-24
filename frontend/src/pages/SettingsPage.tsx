@@ -197,6 +197,15 @@ export function SettingsPage() {
             <dl className="grid grid-cols-2 gap-4 rounded-xl border border-slate-800 bg-ink-950/40 p-4">
               <KeyValue label="Full name" value={user?.full_name || '—'} />
               <KeyValue label="Email" value={user?.email ?? '—'} />
+              <KeyValue
+                label="Email verified"
+                value={
+                  <Badge
+                    value={user?.email_verified ? 'VERIFIED' : 'NOT VERIFIED'}
+                    tone={user?.email_verified ? 'VERIFIED' : 'PENDING'}
+                  />
+                }
+              />
               <KeyValue label="Role" value={<Badge value={user?.role ?? 'VIEWER'} tone={roleTone} />} />
               <KeyValue label="Account created" value={formatDateTime(user?.created_at)} />
             </dl>
@@ -207,15 +216,26 @@ export function SettingsPage() {
                   ? 'Analysts can upload and analyze media, run verification workflows and start consent-gated live sessions.'
                   : 'Viewers have read-only access to their own records. Uploads, analysis and live capture are disabled for this role.'}
             </p>
-            <Button
-              variant="secondary"
-              onClick={async () => {
-                await logout();
-                navigate('/login', { replace: true });
-              }}
-            >
-              Sign out of this session
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  await logout();
+                  navigate('/login', { replace: true });
+                }}
+              >
+                Sign out of this session
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  await logout();
+                  navigate('/forgot-password', { replace: true });
+                }}
+              >
+                Request a password reset
+              </Button>
+            </div>
           </div>
         </Card>
 

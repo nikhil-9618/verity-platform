@@ -188,8 +188,9 @@ No real benchmark datasets (ASVspoof 2019/2021, WaveFake, FaceForensics++, Celeb
 - Upload validation by extension, MIME, magic bytes and real decoding; SHA-256 stored; files saved with random names under a private directory; path traversal protection; signed short-lived media URLs bound to the owner and resource.
 - Hash-chained audit log (`prev_hash` / `entry_hash`), ORM guards and an Alembic migration that adds database triggers blocking UPDATE/DELETE/TRUNCATE on `audit_logs`. Verification endpoint for admins.
 - Rate limiting (Redis-backed when reachable, in-memory fallback) on auth and API routes; security headers; restricted CORS; production settings validation refuses default secrets or SQLite.
+- Email verification on registration, forgot/reset password, single-use hashed tokens, transactional email behind a provider interface, secure first-admin bootstrap, ADMIN user management and PostgreSQL persistence.
 
-Details and known gaps are in [docs/SECURITY.md](docs/SECURITY.md).
+Details and known gaps are in [docs/SECURITY.md](docs/SECURITY.md). Deployment, environment variables and email setup are in [docs/AUTH_DEPLOYMENT.md](docs/AUTH_DEPLOYMENT.md).
 
 ## Project structure
 
@@ -213,6 +214,8 @@ docker/             backend/frontend Dockerfiles and nginx TLS template
 - [Benchmark protocol](docs/BENCHMARK_PROTOCOL.md)
 - [Datasets and corpora](docs/DATASETS.md)
 - [Security](docs/SECURITY.md)
+- [Authentication, email and deployment](docs/AUTH_DEPLOYMENT.md)
+- [Production authentication audit](docs/PRODUCTION_AUTH_AUDIT.md)
 - [Demo guide](docs/DEMO.md)
 - [Limitations and safe use](docs/LIMITATIONS.md)
 

@@ -11,6 +11,7 @@ import {
   History,
   KeyRound,
   ListChecks,
+  Mail,
   PhoneCall,
   Plus,
   RefreshCw,
@@ -198,11 +199,12 @@ interface SessionDetailProps {
   busy: boolean;
   eventError: string | null;
   onEvent: (payload: Record<string, any>) => Promise<boolean>;
+  onDeliver: () => Promise<boolean>;
   onOpenJob: (mediaType: 'audio' | 'video', jobId: string) => void;
   onOpenReport: (reportId: string) => void;
 }
 
-function SessionDetail({ session, busy, eventError, onEvent, onOpenJob, onOpenReport }: SessionDetailProps) {
+function SessionDetail({ session, busy, eventError, onEvent, onDeliver, onOpenJob, onOpenReport }: SessionDetailProps) {
   const [challengeCode, setChallengeCode] = useState('');
   const [callbackReference, setCallbackReference] = useState('');
   const [callbackOutcome, setCallbackOutcome] = useState('confirmed');
@@ -305,13 +307,45 @@ function SessionDetail({ session, busy, eventError, onEvent, onOpenJob, onOpenRe
           {pending && session.challenge && (
             <div className="space-y-4">
               <Alert tone="info">{session.challenge.instruction}</Alert>
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-cyan-500/25 bg-cyan-500/[0.05] p-4">
-                <div>
-                  <p className="kicker">One-time challenge to deliver</p>
-                  <p className="mt-1 font-mono text-2xl font-semibold tracking-[0.18em] text-cyan-100">{session.challenge.code}</p>
+              <div className="space-y-3 rounded-xl border border-cyan-500/25 bg-cyan-500/[0.05] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="kicker">One-time challenge</p>
+                  <Badge
+                    value={session.challenge.delivery === 'EMAIL' ? 'Email delivery' : 'Manual delivery'}
+                    tone={session.challenge.delivery === 'EMAIL' ? 'CYAN' : 'PENDING'}
+                  />
                 </div>
-                <CopyButton value={session.challenge.code} label="Copy challenge" />
-                <p className="text-xs text-slate-400">Expires {formatDateTime(session.challenge.expires_at)}</p>
+                {session.challenge.code ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="font-mono text-2xl font-semibold tracking-[0.18em] text-cyan-100">{session.challenge.code}</p>
+                    <CopyButton value={session.challenge.code} label="Copy challenge" />
+                  </div>
+                ) : (
+                  <p className="text-xs leading-relaxed text-slate-300">
+                    {session.challenge.delivery === 'EMAIL'
+                      ? `Delivery status: ${(session.challenge.delivery_status ?? 'NOT_DELIVERED').replace(/_/g, ' ').toLowerCase()}${session.challenge.delivered_to ? ` to ${session.challenge.delivered_to}` : ''}. The challenge value is never shown on this screen.`
+                      : 'The challenge value is no longer available. Start a new session if you need a new code.'}
+                  </p>
+                )}
+                {session.challenge.code_notice && (
+                  <p className="text-[11px] text-amber-300">{session.challenge.code_notice}</p>
+                )}
+                <p className="text-xs text-slate-400">
+                  Expires {formatDateTime(session.challenge.expires_at)} · returning the code proves access to the channel, not identity by itself.
+                </p>
+                {session.challenge.delivery !== 'EMAIL' && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={Mail}
+                    loading={busy}
+                    onClick={async () => {
+                      await onDeliver();
+                    }}
+                  >
+                    Send challenge by email to the trusted contact
+                  </Button>
+                )}
               </div>
               <form
                 className="flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -583,6 +617,7 @@ export function VerificationWorkspace() {
   const [claimedIdentity, setClaimedIdentity] = useState('');
   const [channel, setChannel] = useState('VIDEO_CALL');
   const [method, setMethod] = useState('TRUSTED_CALLBACK');
+  const [challengeDelivery, setChallengeDelivery] = useState<'MANUAL' | 'EMAIL'>('MANUAL');
   const [identityId, setIdentityId] = useState('');
   const [requestText, setRequestText] = useState('');
   const [audioJobId, setAudioJobId] = useState('');
@@ -715,6 +750,7 @@ export function VerificationWorkspace() {
         trusted_identity_id: Number(identityId),
         audio_job_id: audioJobId ? Number(audioJobId) : null,
         video_job_id: videoJobId ? Number(videoJobId) : null,
+        challenge_delivery: method === 'CHALLENGE_RESPONSE' ? challengeDelivery : 'MANUAL',
       });
       setSelected(detail);
       setEventError(null);
@@ -722,6 +758,7 @@ export function VerificationWorkspace() {
       setRequestText('');
       setAudioJobId('');
       setVideoJobId('');
+      setChallengeDelivery('MANUAL');
       await refreshSessions();
     } catch (err) {
       setFormError(errorMessage(err));
@@ -748,6 +785,30 @@ export function VerificationWorkspace() {
         // Keep the existing session on screen.
       }
       await refreshSessions();
+      return false;
+    } finally {
+      setEventBusy(false);
+    }
+  };
+
+  const deliverChallenge = async (): Promise<boolean> => {
+    if (!selected) return false;
+    setEventBusy(true);
+    setEventError(null);
+    try {
+      const detail = await api.post<VerificationSessionDetail>(`/verification/${selected.id}/deliver-challenge`, {
+        channel: 'EMAIL',
+      });
+      setSelected(detail);
+      await refreshSessions();
+      return true;
+    } catch (err) {
+      setEventError(errorMessage(err));
+      try {
+        setSelected(await api.get<VerificationSessionDetail>(`/verification/${selected.id}`));
+      } catch {
+        // Keep the current session on screen.
+      }
       return false;
     } finally {
       setEventBusy(false);
@@ -930,6 +991,23 @@ export function VerificationWorkspace() {
                   </select>
                 </Field>
               </div>
+              {method === 'CHALLENGE_RESPONSE' && (
+                <Field
+                  label="Challenge delivery"
+                  htmlFor="challenge-delivery"
+                  hint="Email sends the one-time challenge to the trusted contact address. The emailed value is never shown on this screen. Manual keeps the controlled copy-and-deliver fallback."
+                >
+                  <select
+                    id="challenge-delivery"
+                    className="select"
+                    value={challengeDelivery}
+                    onChange={(event) => setChallengeDelivery(event.target.value as 'MANUAL' | 'EMAIL')}
+                  >
+                    <option value="MANUAL">Manual delivery (copy the code once)</option>
+                    <option value="EMAIL">Email to the trusted contact</option>
+                  </select>
+                </Field>
+              )}
               <Field
                 label={requiredKind === 'TRUSTED_CONTACT' ? 'Trusted contact for this method' : 'Registered identity for this method'}
                 htmlFor="trusted-identity"
@@ -1070,6 +1148,7 @@ export function VerificationWorkspace() {
               busy={eventBusy}
               eventError={eventError}
               onEvent={submitEvent}
+              onDeliver={deliverChallenge}
               onOpenJob={openJob}
               onOpenReport={(reportId) => navigate(`/reports/${reportId}`)}
             />

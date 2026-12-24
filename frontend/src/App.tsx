@@ -11,6 +11,8 @@ import { RealtimePage } from './pages/RealtimePage';
 import { VerificationPage } from './pages/VerificationPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, VerifyPendingPage } from './pages/AccountPages';
+import { AdminPage } from './pages/AdminPage';
 
 function ProtectedRoute() {
   const { user, loading } = useAuth();
@@ -34,6 +36,10 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/verify-email/pending" element={<VerifyPendingPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/audio" element={<AudioAnalyzerPage />} />
@@ -43,6 +49,7 @@ export default function App() {
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/reports/:reportId" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/admin" element={<AdminPage />} />
         {/* Removed pages. Old links go to the page that now owns the capability. */}
         <Route path="/history" element={<Navigate to="/?history=1" replace />} />
         <Route path="/evidence" element={<Navigate to="/" replace />} />

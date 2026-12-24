@@ -7,14 +7,38 @@ export interface AuthUser {
   full_name: string | null;
   role: Role;
   is_active: boolean;
+  email_verified: boolean;
+  email_verified_at: string | null;
   created_at: string;
 }
 
 export interface AuthResponse {
-  access_token: string;
-  token_type: string;
-  expires_in: number;
+  access_token?: string;
+  token_type?: string;
+  expires_in?: number;
   user: AuthUser;
+  verification_required: boolean;
+  email_verified: boolean;
+}
+
+export interface EmailDeliveryStatus {
+  status: 'SENT' | 'FAILED' | 'NOT_DELIVERED' | 'SKIPPED' | string;
+  provider: string;
+  delivered: boolean;
+  recipient_masked: string;
+  attempts: number;
+}
+
+export interface RegisterResponse {
+  user: AuthUser;
+  verification_required: boolean;
+  email_verified: boolean;
+  email_delivery?: EmailDeliveryStatus;
+  message: string;
+  // Present only when the deployment disables email verification.
+  access_token?: string;
+  token_type?: string;
+  expires_in?: number;
 }
 
 export interface MediaFile {
@@ -228,7 +252,19 @@ export interface VerificationSessionDetail {
   request_indicators: string[];
   indicator_details: IndicatorDetail[];
   recommended_action: string[];
-  challenge: { code: string; expires_at: string; instruction: string } | null;
+  challenge: {
+    delivery: 'MANUAL' | 'EMAIL';
+    delivery_status: string | null;
+    delivered_to: string | null;
+    delivered_at: string | null;
+    expires_at: string;
+    manual_delivery: boolean;
+    instruction: string;
+    proves_identity: boolean;
+    code?: string;
+    code_notice?: string;
+    delivery_result?: EmailDeliveryStatus;
+  } | null;
   callback: { reference: string; registered_identifier_masked: string | null; contact_label: string | null; instruction: string } | null;
   registered_identity_step: { registered_identity: string | null; registered_identifier_masked: string | null; instruction: string } | null;
   verification_result: { verified_at: string | null; note: string | null; failed_attempts: number; max_attempts: number };

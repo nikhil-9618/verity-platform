@@ -1,0 +1,232 @@
+# Production authentication, email and persistence
+
+This document covers the changes made after the audit in `docs/PRODUCTION_AUTH_AUDIT.md`.
+It separates what is implemented, tested locally, deployed and verified live.
+
+## Status summary
+
+| Item | Status |
+| --- | --- |
+| Audit report | Done (`docs/PRODUCTION_AUTH_AUDIT.md`) |
+| Email verification on registration | Implemented, tested locally, browser-verified locally |
+| Forgot and reset password | Implemented, tested locally, browser-verified locally |
+| Resend with rate limits | Implemented, tested locally |
+| Email provider abstraction with Resend adapter | Implemented, tested locally with stubbed HTTP |
+| Real email delivery to real inboxes | **Not verified** (no Resend key or verified domain in this environment) |
+| Challenge delivery by email | Implemented, tested locally, UI checked locally |
+| Challenge stored as hash only | Implemented, tested locally |
+| Bootstrap ADMIN hardening | Implemented, tested locally |
+| Admin user management and audit filters | Implemented, tested locally, browser-verified locally |
+| PostgreSQL support and migration | Implemented and migration tested on SQLite. **Not tested against a live PostgreSQL server** |
+| Render deployment | **Not deployed** (the task brief forbids pushing without permission) |
+| Live site verification | **Not done** (no deploy) |
+
+## 1. Architecture changes
+
+- **Single-use account tokens.** `one_time_tokens` stores only a keyed SHA-256 hash
+  (`HMAC(SECRET_KEY, token)`), a purpose (`EMAIL_VERIFICATION` or `PASSWORD_RESET`),
+  an expiry and a used timestamp. Issuing a token invalidates earlier unused tokens
+  for the same purpose.
+- **Email service behind a provider interface.** `backend/app/services/mailer/`
+  has a provider protocol, a Resend adapter (HTTP, timeout, bounded retry with
+  backoff), a development adapter that never claims delivery, and a disabled adapter.
+  Every attempt writes an `email_deliveries` row with a masked recipient, provider,
+  status, error code and attempt count. No tokens, links or bodies are stored.
+- **Database-level verification gate.** `users.email_verified` is checked in
+  `get_current_user` on every request and at login and refresh. The frontend and
+  the JWT are never trusted for this.
+- **Challenge hashing.** `verification_sessions` now stores the challenge as
+  `challenge_salt` + `challenge_hash` (salted PBKDF2). The plain-text column is
+  never written again. Manual delivery returns the code once at creation; email
+  delivery never returns it. `GET /verification/{id}` never returns it.
+- **PostgreSQL.** `DATABASE_URL` selects the database. PostgreSQL uses a bounded
+  pool, `pool_pre_ping`, connect timeout and `application_name`. The health
+  endpoint reports database state and dialect.
+- **Bootstrap.admin** creates one ADMIN once, marked verified, writes an audit
+  event, and never overwrites a password or promotes an existing account.
+
+## 2. Files created
+
+Backend:
+- `backend/app/services/mailer/__init__.py`
+- `backend/app/services/mailer/base.py`
+- `backend/app/services/mailer/templates.py`
+- `backend/app/services/mailer/providers.py`
+- `backend/app/services/mailer/service.py`
+- `backend/app/services/account_tokens.py`
+- `backend/app/schemas/account.py`
+- `backend/alembic/versions/0003_account_security.py`
+
+Frontend:
+- `frontend/src/pages/AccountPages.tsx` (verify, pending, forgot, reset)
+- `frontend/src/pages/AdminPage.tsx`
+
+Tests:
+- `tests/api/test_auth_email.py`
+- `tests/unit/test_email_service.py`
+
+## 3. Files modified
+
+Backend: `core/config.py`, `core/security.py`, `models/entities.py`,
+`database/session.py`, `database/init_db.py`, `api/deps.py`,
+`api/routes/auth.py`, `api/routes/admin.py`, `api/routes/verification.py`,
+`services/verification_service.py`, `main.py`, `.env.example`, `docker-compose.yml`.
+
+Frontend: `services/api.ts` (types only), `context/AuthContext.tsx`,
+`pages/LoginPage.tsx`, `pages/SettingsPage.tsx`, `components/Layout.tsx`,
+`App.tsx`, `types/index.ts`, `features/communication/VerificationWorkspace.tsx`,
+`context/AuthContext.test.tsx`.
+
+Tests: `tests/conftest.py`, `tests/api/test_security_api.py`.
+
+## 4. Database schema changes (revision `0003_account_security`)
+
+- `users.email_verified BOOLEAN NOT NULL DEFAULT false`
+- `users.email_verified_at TIMESTAMPTZ NULL`
+- New table `one_time_tokens` (user, purpose, token_hash unique, expires_at, used_at, request_ip) with indexes.
+- New table `email_deliveries` (user, purpose, recipient_masked, provider, status, provider_message_id, error_code, attempts).
+- `verification_sessions`: `challenge_delivery`, `challenge_delivery_status`,
+  `challenge_delivered_at`, `challenge_recipient_masked`.
+- Data steps: accounts that existed before this release are marked verified
+  (they already had access); pending sessions with a plain-text challenge are
+  expired and their values removed; all remaining `challenge_code` values are cleared.
+
+## 5. Migration instructions
+
+Local:
+```bash
+PYTHONPATH=backend .venv/bin/alembic -c backend/alembic.ini upgrade head
+```
+
+Render release step (one of these):
+- Set the API service start command to
+  `alembic -c backend/alembic.ini upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`,
+  or
+- Set `RUN_MIGRATIONS_ON_START=true` for the first deploy, then turn it off.
+
+Back up the database before the first production migration. The migration does
+not drop tables and does not touch media files.
+
+## 6. New and changed API endpoints
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/api/v1/auth/register` | Creates an unverified account and sends a verification email. No session is issued while verification is required. |
+| POST | `/api/v1/auth/verify-email` | Consumes a verification token once. |
+| POST | `/api/v1/auth/resend-verification` | Generic 202 response, 5/min/IP and 3/hour/address. |
+| POST | `/api/v1/auth/forgot-password` | Generic 202 response, no account enumeration. |
+| POST | `/api/v1/auth/reset-password` | Sets a new Argon2id password, increments `token_version`, revokes refresh tokens, writes an audit event. |
+| GET | `/api/v1/auth/email-deliveries` | The signed-in user's delivery attempts (masked). |
+| POST | `/api/v1/verification/{id}/deliver-challenge` | Sends the challenge to the trusted contact email. |
+| GET | `/api/v1/admin/users` | Adds `q`, `role`, `is_active`, `email_verified`, paging, counts. |
+| PATCH | `/api/v1/admin/users/{id}/active` | Deactivate/reactivate. Deactivation revokes sessions. |
+| POST | `/api/v1/admin/users/{id}/revoke-sessions` | Revoke one user's sessions. |
+| GET | `/api/v1/admin/audit` | Adds actor, action, prefix, resource and date filters. |
+| GET | `/api/v1/admin/status` | Safe deployment diagnostics, no secrets. |
+
+`/api/v1/health` now reports database state, dialect, email provider and whether
+real delivery is configured.
+
+## 7. Frontend routes and components
+
+- `/verify-email?token=...` verify state machine (checking, success, expired/used).
+- `/verify-email/pending` pending screen with resend and honest delivery status.
+- `/forgot-password` generic confirmation.
+- `/reset-password?token=...` new password with confirmation and single-use errors.
+- `/admin` users and audit, ADMIN only in navigation; the API enforces the role.
+- Login shows "Forgot password?" and offers resend when the account is unverified.
+- Settings shows email verification status and a password-reset action.
+- Communication workspace adds a delivery selector and shows email delivery status
+  without exposing the challenge value.
+
+## 8. Email provider configuration
+
+1. Create a Resend account and add a sending domain.
+2. Add the DNS records Resend shows (SPF, DKIM). Wait for "Verified".
+3. Create an API key with sending permission.
+4. Set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM` (for example
+   `no-reply@yourdomain.example`), `EMAIL_FROM_NAME`, `FRONTEND_BASE_URL`.
+5. Keep all values in the Render environment, never in Git.
+
+Resend requires a verified domain. To test without a domain, Resend can send from
+`onboarding@resend.dev` only to the account owner's own address.
+
+## 9. Render environment variables
+
+Set these on the API service (`verity-platform-api`):
+
+```
+ENVIRONMENT=production
+SECRET_KEY=<at least 32 random bytes>
+DATABASE_URL=postgresql+psycopg://<user>:<password>@<host>:5432/<database>
+BOOTSTRAP_ADMIN_EMAIL=<first admin email>
+BOOTSTRAP_ADMIN_PASSWORD=<strong password, then delete this variable>
+EMAIL_PROVIDER=resend
+RESEND_API_KEY=<key>
+EMAIL_FROM=<verified sender>
+EMAIL_FROM_NAME=Deepfake Verification Platform
+FRONTEND_BASE_URL=https://verity-platform-web.onrender.com
+REQUIRE_EMAIL_VERIFICATION=true
+COOKIE_SECURE=true
+COOKIE_SAMESITE=none
+CORS_ORIGINS=https://verity-platform-web.onrender.com
+RUN_MIGRATIONS_ON_START=false
+TASK_BACKEND=local
+INFERENCE_RUNTIME=onnx
+```
+
+`COOKIE_SAMESITE=none` is needed because the frontend and API are different
+sites on `onrender.com`. `none` requires `Secure`, which production provides.
+
+On the frontend service keep `VITE_API_BASE=https://verity-platform-api.onrender.com/api/v1`
+and redeploy after any variable change.
+
+## 10. Bootstrap admin procedure
+
+1. Set `BOOTSTRAP_ADMIN_EMAIL` and a strong `BOOTSTRAP_ADMIN_PASSWORD` in Render.
+2. Deploy or restart the API once. The startup log says the account was created.
+3. Sign in with that address and password.
+4. Delete `BOOTSTRAP_ADMIN_PASSWORD` from Render and restart. The account stays.
+5. Later restarts never change the password or role. If the email already belongs
+   to a non-admin account, the code does **not** promote it; it logs a warning.
+
+## 11. Audit events added
+
+`auth.email_verification_requested`, `auth.email_verified`,
+`auth.email_verification_failed`, `auth.password_reset_requested`,
+`auth.password_reset_completed`, `auth.password_reset_failed`,
+`admin.bootstrap_created`, `admin.account_activated`, `admin.account_deactivated`,
+`security.session_revoked`, `communication.challenge_delivered`,
+`communication.challenge_delivery_failed`.
+
+Existing chain verification remains valid because the hash algorithm did not change.
+
+## 12. Test results (local)
+
+- Backend: `tests/api` 31 passed, 3 failed. The 3 failures are
+  `tests/api/test_analysis_api.py` and come from this workspace, not this change:
+  PyTorch is not installed, `scipy` is missing, and the local ONNX fallback serves
+  `cnn_logmel` where the test expects the `aasist` graph.
+- `tests/unit` new email tests: passed. `test_benchmark_evaluation.py` and
+  `test_calibration_and_metrics.py` need `scipy`, which is not installed here.
+- Frontend: `npx tsc --noEmit` passed. `npx vitest run` 42/42 passed.
+- Alembic `0003` applied to a fresh SQLite database: 17 tables, new columns present,
+  revision recorded.
+- Browser (local dev server with a local API): registration shows the pending state
+  with an honest "not delivered" message; a verification link works once and fails
+  on reuse; login and reload restore the session; forgot-password shows the generic
+  message; reset works once, rejects the old password and revokes sessions; ANALYST
+  sees the admin page denied; ADMIN sees users, status and audit, and the chain
+  verifies (19 entries); an email-mode challenge shows "email delivery / not
+  delivered" with no code on screen.
+
+## 13. Remaining limitations
+
+- No live deploy or live verification in this run.
+- No real Resend delivery tested: no key or verified domain was available.
+- PostgreSQL was not tested against a server. Only SQLite migrations were run here.
+- Media files are not stored in PostgreSQL. Keep object storage or a persistent disk.
+- Delivery is recorded, but webhook-based bounce and complaint tracking is not implemented.
+- SMTP is reserved as a provider name but has no working adapter yet.
+- The rate limiter falls back to per-process memory when Redis is absent.
+  Set `REDIS_URL` for shared limits across workers.

@@ -17,6 +17,8 @@ class VerificationSessionCreate(BaseModel):
     trusted_identity_id: int = Field(gt=0)
     audio_job_id: int | None = Field(default=None, gt=0)
     video_job_id: int | None = Field(default=None, gt=0)
+    # MANUAL keeps the copy-and-deliver fallback; EMAIL sends to the registered contact.
+    challenge_delivery: str = Field(default="MANUAL", max_length=16)
 
 
 class VerificationEventRequest(BaseModel):

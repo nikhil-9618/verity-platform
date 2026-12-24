@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from './AuthContext';
 import { SESSION_HINT_KEY, setSessionHint } from '../services/api';
@@ -13,7 +15,28 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-const USER = { id: 1, email: 'analyst@example.com', full_name: 'Analyst', role: 'ANALYST' };
+const USER = { id: 1, email: 'analyst@example.com', full_name: 'Analyst', role: 'ANALYST', email_verified: true, created_at: '2026-01-01T00:00:00Z' };
+
+function RegisterProbe() {
+  const { register, user, loading } = useAuth();
+  const [message, setMessage] = useState('');
+  if (loading) return <p>loading</p>;
+  return (
+    <div>
+      <p>{user ? `signed-in:${user.email}` : 'anonymous'}</p>
+      <button
+        type="button"
+        onClick={async () => {
+          const outcome = await register('New User', 'new@example.com', 'TestPassword#2026');
+          setMessage(outcome.verificationRequired ? `pending:${outcome.delivery?.status}` : 'signed-in');
+        }}
+      >
+        register
+      </button>
+      <p>{message}</p>
+    </div>
+  );
+}
 
 describe('AuthProvider session restore', () => {
   beforeEach(() => {
@@ -65,6 +88,30 @@ describe('AuthProvider session restore', () => {
     );
     await waitFor(() => expect(screen.getByText('anonymous')).toBeInTheDocument());
     expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
+  });
+
+  it('keeps a new registration signed out when email verification is required', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        user: { ...USER, email: 'new@example.com', email_verified: false },
+        verification_required: true,
+        email_verified: false,
+        email_delivery: { status: 'NOT_DELIVERED', provider: 'development', delivered: false, recipient_masked: 'n*w@example.com', attempts: 1 },
+        message: 'Account created.',
+      }, 201),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <AuthProvider>
+        <RegisterProbe />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByText('anonymous')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'register' }));
+    await waitFor(() => expect(screen.getByText('pending:NOT_DELIVERED')).toBeInTheDocument());
+    // No session hint is stored because no session was issued.
+    expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
+    expect(screen.getByText('anonymous')).toBeInTheDocument();
   });
 
   it('treats a 204 refresh as a normal signed-out state', async () => {

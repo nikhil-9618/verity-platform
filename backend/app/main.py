@@ -12,22 +12,45 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.routes import admin, analysis, auth, evidence, media, models, realtime, reports, verification
 from app.core.config import settings
 from app.database.init_db import bootstrap_admin, create_tables, seed_roles
-from app.database.session import SessionLocal
-from app.services.model_registry_service import sync_model_versions
+from app.database.session import SessionLocal, database_dialect, database_healthy
+from app.services.mailer import provider_status
 from app.services.storage import StorageService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("app.main")
 
 
+def _run_migrations() -> None:
+    """Apply Alembic migrations at startup when the flag is enabled."""
+    from alembic import command
+    from alembic.config import Config as AlembicConfig
+
+    from app.core.config import ROOT
+
+    cfg = AlembicConfig(str(ROOT / "backend" / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "backend" / "alembic"))
+    logger.info("Running database migrations (RUN_MIGRATIONS_ON_START=true)")
+    command.upgrade(cfg, "head")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_runtime()
     StorageService(settings.storage_root)  # ensure private storage directories exist
+    if settings.RUN_MIGRATIONS_ON_START:
+        _run_migrations()
     if settings.AUTO_CREATE_TABLES:
         create_tables()
     seed_roles()
     bootstrap_admin()
+    email = provider_status()
+    if not email["produces_real_delivery"]:
+        logger.warning(
+            "Email provider '%s' does not deliver real messages. Verification and reset links will not reach users "
+            "until EMAIL_PROVIDER=resend and RESEND_API_KEY, EMAIL_FROM are set.",
+            email["provider"],
+        )
+    logger.info("Database dialect: %s", database_dialect())
     try:
         db = SessionLocal()
         try:
@@ -108,9 +131,15 @@ def health():
 
 @app.get(PREFIX + "/health", tags=["system"])
 def api_health():
+    db_ok = database_healthy()
     return {
-        "status": "ok",
+        "status": "ok" if db_ok else "degraded",
         "service": settings.APP_NAME,
+        "database": "ok" if db_ok else "unavailable",
+        "database_dialect": database_dialect(),
+        "email_provider": provider_status()["provider"],
+        "email_delivery_configured": provider_status()["produces_real_delivery"],
+        "email_verification_required": bool(settings.REQUIRE_EMAIL_VERIFICATION),
         "audio_model": settings.AUDIO_MODEL_ARCH,
         "video_model": settings.VIDEO_MODEL_ARCH,
         "separation_policy": "Audio and video pipelines are independent. No combined fake score exists.",

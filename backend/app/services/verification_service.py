@@ -9,12 +9,14 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.core.security import (
     hash_one_time_code,
+    mask_email,
     new_callback_reference,
     new_challenge_code,
     new_enrollment_code,
     new_salt,
     verify_one_time_code,
 )
+from app.services.mailer import PURPOSE_CHALLENGE, EmailMessage, challenge_email, deliver
 from app.core.timeutil import in_seconds, iso, utcnow
 from app.models.entities import (
     AnalysisJob,
@@ -160,7 +162,121 @@ def _mask_identifier(value: str) -> str:
     return value[:2] + "*" * max(3, len(value) - 4) + value[-2:]
 
 
-def session_detail(db: DBSession, session: VerificationSession) -> dict[str, Any]:
+def _issue_challenge(session: VerificationSession) -> str:
+    """Create a fresh challenge and keep only its salted hash."""
+    code = new_challenge_code()
+    salt = new_salt()
+    session.challenge_code = None  # plain text is never stored
+    session.challenge_salt = salt
+    session.challenge_hash = hash_one_time_code(code, salt)
+    return code
+
+
+def _remaining_minutes(session: VerificationSession) -> int:
+    expires = session.expires_at
+    if expires is None:
+        return 10
+    now = utcnow()
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=now.tzinfo)
+    return max(1, int((expires - now).total_seconds() // 60))
+
+
+def deliver_challenge(
+    db: DBSession,
+    session: VerificationSession,
+    actor_id: int,
+    ip: str | None = None,
+    ua: str | None = None,
+):
+    """Send the challenge to the independently registered contact address.
+
+    The recipient is never taken from the suspicious request text. The value is
+    never returned to the operator and only its salted hash is stored.
+    """
+    if session.verification_method != "CHALLENGE_RESPONSE":
+        raise VerificationError("This session does not use challenge-response", 409)
+    if expire_if_needed(db, session, ip):
+        raise VerificationError("Verification session has expired", 409)
+    _require_pending(session)
+    identity = session.trusted_identity
+    recipient = ((identity.identifier if identity else "") or "").strip()
+    if "@" not in recipient:
+        raise VerificationError(
+            "The trusted contact has no email address. Register a trusted contact with an email address, or use manual delivery.",
+            422,
+        )
+    if session.challenge_delivery_status == "SENT" and session.challenge_delivered_at is not None:
+        raise VerificationError("The challenge was already delivered by email. Open a new session to deliver again.", 409)
+
+    code = _issue_challenge(session)
+    session.challenge_delivery = "EMAIL"
+    masked = mask_email(recipient)
+    rendered = challenge_email(session.claimed_identity, code, _remaining_minutes(session), session.session_id)
+    result = deliver(
+        db,
+        EmailMessage(to=recipient, subject=rendered.subject, html=rendered.html, text=rendered.text),
+        purpose=PURPOSE_CHALLENGE,
+        user_id=session.owner_id,
+    )
+    session.challenge_delivery_status = result.status
+    session.challenge_recipient_masked = masked
+    if result.delivered:
+        session.challenge_delivered_at = utcnow()
+        _event(
+            db,
+            session,
+            "CHALLENGE_DELIVERED",
+            f"One-time challenge delivered by email to the trusted contact {masked}.",
+            actor_id,
+            outcome="PENDING",
+            ip=ip,
+        )
+        write_audit(
+            db,
+            "communication.challenge_delivered",
+            "verification_session",
+            session.session_id,
+            actor_id,
+            {"delivery": "EMAIL", "provider": result.provider, "status": result.status},
+            ip,
+            ua,
+        )
+    else:
+        # Nothing can be confirmed without a delivered value.
+        session.challenge_hash = None
+        session.challenge_salt = None
+        _event(
+            db,
+            session,
+            "CHALLENGE_DELIVERY_FAILED",
+            f"Email delivery to the trusted contact failed ({result.error_code or result.status}). No challenge is active.",
+            actor_id,
+            outcome="REJECTED",
+            ip=ip,
+        )
+        write_audit(
+            db,
+            "communication.challenge_delivery_failed",
+            "verification_session",
+            session.session_id,
+            actor_id,
+            {"delivery": "EMAIL", "provider": result.provider, "status": result.status, "error_code": result.error_code},
+            ip,
+            ua,
+        )
+    db.commit()
+    db.refresh(session)
+    return result
+
+
+def session_detail(
+    db: DBSession,
+    session: VerificationSession,
+    *,
+    manual_code: str | None = None,
+    delivery: Any | None = None,
+) -> dict[str, Any]:
     audio = _media_finding(db, session.audio_job_id, "AUDIO", session.owner_id)
     video = _media_finding(db, session.video_job_id, "VIDEO", session.owner_id)
     actions = recommended_actions(
@@ -175,14 +291,33 @@ def session_detail(db: DBSession, session: VerificationSession) -> dict[str, Any
     is_expired = pending and expires is not None and utcnow() >= (expires if expires.tzinfo else expires.replace(tzinfo=utcnow().tzinfo))
     challenge = None
     if session.verification_method == "CHALLENGE_RESPONSE" and pending and not is_expired:
+        mode = (session.challenge_delivery or "MANUAL").upper()
+        if mode == "EMAIL":
+            instruction = (
+                "The challenge was sent to the trusted contact address. Ask the recipient to read it "
+                "and return it through the independent channel you already trust. The challenge value "
+                "is never shown here."
+            )
+        else:
+            instruction = (
+                "Manual delivery: copy the challenge now and send it through your independently trusted "
+                "channel. The value is shown once and is not stored in readable form."
+            )
         challenge = {
-            "code": session.challenge_code,
+            "delivery": mode,
+            "delivery_status": session.challenge_delivery_status,
+            "delivered_to": session.challenge_recipient_masked,
+            "delivered_at": iso(session.challenge_delivered_at),
             "expires_at": iso(expires),
-            "instruction": (
-                "Send this challenge to the claimed person through your independently trusted channel. "
-                "Ask them to return the code through that same channel, then confirm it here."
-            ),
+            "manual_delivery": mode != "EMAIL",
+            "instruction": instruction,
+            "proves_identity": False,
         }
+        if delivery is not None:
+            challenge["delivery_result"] = delivery.public(session.challenge_recipient_masked or "")
+        if manual_code and mode == "MANUAL":
+            challenge["code"] = manual_code
+            challenge["code_notice"] = "Shown once. Only a hash is stored, so this value cannot be shown again."
     callback = None
     if session.verification_method == "TRUSTED_CALLBACK" and pending and not is_expired:
         identity = session.trusted_identity
@@ -264,9 +399,10 @@ def create_session(
     trusted_identity_id: int,
     audio_job_id: int | None = None,
     video_job_id: int | None = None,
+    challenge_delivery: str = "MANUAL",
     ip: str | None = None,
     ua: str | None = None,
-) -> VerificationSession:
+) -> tuple[VerificationSession, str | None, Any | None]:
     claimed_identity = claimed_identity.strip()
     channel = channel.strip().upper()
     verification_method = verification_method.strip().upper()
@@ -301,6 +437,17 @@ def create_session(
         video_finding["classification"],
     )
 
+    delivery_mode = (challenge_delivery or "MANUAL").strip().upper()
+    if delivery_mode not in ("MANUAL", "EMAIL"):
+        raise VerificationError("challenge_delivery must be MANUAL or EMAIL", 422)
+    if delivery_mode == "EMAIL" and verification_method != "CHALLENGE_RESPONSE":
+        raise VerificationError("Email challenge delivery requires the CHALLENGE_RESPONSE method", 422)
+    if delivery_mode == "EMAIL" and "@" not in (identity.identifier or ""):
+        raise VerificationError(
+            "The trusted contact has no email address. Register a trusted contact with an email address, or use manual delivery.",
+            422,
+        )
+
     session = VerificationSession(
         owner_id=owner_id,
         claimed_identity=claimed_identity,
@@ -317,18 +464,22 @@ def create_session(
         expires_at=in_seconds(600 if verification_method == "CHALLENGE_RESPONSE" else 1800),
         failed_attempts=0,
         max_attempts=5,
+        challenge_delivery=delivery_mode if verification_method == "CHALLENGE_RESPONSE" else None,
+        challenge_delivery_status="NOT_DELIVERED" if verification_method == "CHALLENGE_RESPONSE" else None,
     )
     db.add(session)
     db.flush()
 
     _event(db, session, "SESSION_CREATED", f"Verification session opened with method {verification_method}.", owner_id, outcome="PENDING", ip=ip)
+    manual_code: str | None = None
+    delivery_result: Any | None = None
     if verification_method == "CHALLENGE_RESPONSE":
-        session.challenge_code = new_challenge_code()
+        manual_code = _issue_challenge(session)
         _event(
             db,
             session,
             "CHALLENGE_ISSUED",
-            "One-time challenge issued. Deliver it through the independently trusted channel and expire it after 10 minutes.",
+            "One-time challenge issued. The value is stored only as a salted hash.",
             owner_id,
             outcome="PENDING",
             ip=ip,
@@ -381,7 +532,16 @@ def create_session(
     )
     db.commit()
     db.refresh(session)
-    return session
+
+    if verification_method == "CHALLENGE_RESPONSE" and delivery_mode == "EMAIL":
+        try:
+            delivery_result = deliver_challenge(db, session, owner_id, ip, ua)
+        except VerificationError:
+            # The session stays PENDING with delivery_status FAILED/NOT_DELIVERED.
+            delivery_result = None
+        manual_code = None  # the operator must never see an emailed challenge value
+
+    return session, manual_code, delivery_result
 
 
 def expire_if_needed(db: DBSession, session: VerificationSession, ip: str | None = None) -> bool:
@@ -396,6 +556,8 @@ def expire_if_needed(db: DBSession, session: VerificationSession, ip: str | None
     session.status = "EXPIRED"
     session.verification_note = "Verification window expired before confirmation."
     session.challenge_code = None
+    session.challenge_hash = None
+    session.challenge_salt = None
     _event(db, session, "SESSION_EXPIRED", "Verification session expired before a confirmation was received.", session.owner_id, outcome="EXPIRED", ip=ip)
     write_audit(
         db,
@@ -424,6 +586,8 @@ def _record_failed_attempt(db: DBSession, session: VerificationSession, event_ty
         session.status = "FAILED"
         session.verification_note = note
         session.challenge_code = None
+        session.challenge_hash = None
+        session.challenge_salt = None
         _event(db, session, "VERIFICATION_FAILED", f"{message} Maximum attempts reached.", actor_id, outcome="FAILED", ip=ip)
         write_audit(db, "verification.failed", "verification_session", session.session_id, actor_id, {"method": session.verification_method, "reason": "max_attempts"}, ip, None)
     else:
@@ -437,6 +601,8 @@ def _verify_success(db: DBSession, session: VerificationSession, actor_id: int, 
     session.verified_at = utcnow()
     session.verification_note = note
     session.challenge_code = None
+    session.challenge_hash = None
+    session.challenge_salt = None
     session.failed_attempts = 0
     _event(db, session, event_type, detail, actor_id, outcome="VERIFIED", ip=ip)
     write_audit(db, "verification.verified", "verification_session", session.session_id, actor_id, {"method": session.verification_method}, ip, None)
@@ -453,7 +619,9 @@ def confirm_challenge(db: DBSession, session: VerificationSession, code: str, ac
     submitted = (code or "").strip().upper()
     if not submitted:
         raise VerificationError("Challenge code is required", 422)
-    if session.challenge_code and hmac.compare_digest(submitted, session.challenge_code.upper()):
+    expected_hash = session.challenge_hash
+    candidate_hash = hash_one_time_code(submitted, session.challenge_salt) if session.challenge_salt else None
+    if expected_hash and candidate_hash and hmac.compare_digest(candidate_hash, expected_hash):
         _verify_success(
             db,
             session,

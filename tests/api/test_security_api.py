@@ -13,6 +13,7 @@ from conftest import (
     submit_and_run,
     upload_file,
     unique_email,
+    verify_registered_email,
 )
 
 
@@ -47,25 +48,42 @@ def test_registration_validation_duplicate_and_login(client):
     created = client.post("/api/v1/auth/register", json={"email": email, "password": PASSWORD, "full_name": "Auth Tester"})
     assert created.status_code == 201, created.text
     body = created.json()
-    assert body["token_type"] == "bearer"
-    assert body["access_token"]
+    # Registration proves nothing about the address, so no session is issued.
+    assert body["verification_required"] is True
+    assert body["email_verified"] is False
+    assert "access_token" not in body
     assert body["user"]["email"] == email
     assert body["user"]["role"] == "ANALYST"
+    assert body["user"]["email_verified"] is False
     assert "password" not in body["user"]
     assert PASSWORD not in created.text
-    # Refresh cookie is httpOnly and scoped to the auth routes.
-    set_cookie = created.headers.get("set-cookie", "")
-    assert "refresh_token=" in set_cookie
-    assert "HttpOnly" in set_cookie
-    assert "Path=/api/v1/auth" in set_cookie
+    # The development adapter must never claim delivery.
+    assert body["email_delivery"]["delivered"] is False
+    assert body["email_delivery"]["status"] == "NOT_DELIVERED"
+    assert "refresh_token=" not in created.headers.get("set-cookie", "")
 
     duplicate = client.post("/api/v1/auth/register", json={"email": email.upper(), "password": PASSWORD, "full_name": "Duplicate"})
     assert duplicate.status_code == 409
 
     bad_login = client.post("/api/v1/auth/login", json={"email": email, "password": "WrongPassword#1"})
     assert bad_login.status_code == 401
+    unverified_login = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+    assert unverified_login.status_code == 403
+    assert "verif" in unverified_login.json()["detail"].lower()
+
+    verified = verify_registered_email(client, body["user"]["id"])
+    assert verified["email_verified"] is True
+    # The same token cannot be used twice.
+    assert client.post("/api/v1/auth/verify-email", json={"token": "x" * 40}).status_code == 400
+
     login = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
     assert login.status_code == 200
+    assert login.json()["user"]["email_verified"] is True
+    # Refresh cookie is httpOnly and scoped to the auth routes.
+    set_cookie = login.headers.get("set-cookie", "")
+    assert "refresh_token=" in set_cookie
+    assert "HttpOnly" in set_cookie
+    assert "Path=/api/v1/auth" in set_cookie
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     me = client.get("/api/v1/auth/me", headers=headers)
     assert me.status_code == 200
@@ -76,6 +94,9 @@ def test_refresh_rotation_and_reuse_detection(fresh_client):
     email = unique_email("rotate")
     created = fresh_client.post("/api/v1/auth/register", json={"email": email, "password": PASSWORD, "full_name": "Rotate"})
     assert created.status_code == 201
+    verify_registered_email(fresh_client, created.json()["user"]["id"])
+    login = fresh_client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+    assert login.status_code == 200, login.text
     old_cookie = fresh_client.cookies.get("refresh_token")
     assert old_cookie
 
@@ -101,7 +122,11 @@ def test_refresh_rotation_and_reuse_detection(fresh_client):
 def test_password_change_revokes_sessions(fresh_client):
     email = unique_email("password")
     created = fresh_client.post("/api/v1/auth/register", json={"email": email, "password": PASSWORD, "full_name": "Password"})
-    token = created.json()["access_token"]
+    assert created.status_code == 201
+    verify_registered_email(fresh_client, created.json()["user"]["id"])
+    login = fresh_client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+    assert login.status_code == 200, login.text
+    token = login.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     wrong = fresh_client.post("/api/v1/auth/password", headers=headers, json={"current_password": "NotThePassword#1", "new_password": "NewPassword#2027"})
