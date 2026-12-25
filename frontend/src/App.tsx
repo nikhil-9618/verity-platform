@@ -7,6 +7,8 @@ import { LoginPage, RegisterPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AudioAnalyzerPage } from './pages/AudioAnalyzerPage';
 import { VideoAnalyzerPage } from './pages/VideoAnalyzerPage';
+import { RealtimePage } from './pages/RealtimePage';
+import { VerificationPage } from './pages/VerificationPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AdminPage } from './pages/AdminPage';
@@ -37,6 +39,8 @@ export default function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/audio" element={<AudioAnalyzerPage />} />
         <Route path="/video" element={<VideoAnalyzerPage />} />
+        <Route path="/realtime" element={<RealtimePage />} />
+        <Route path="/verification" element={<VerificationPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/reports/:reportId" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />

@@ -133,8 +133,10 @@ routes are now:
 - `/login` secret code, then password for that code.
 - `/register` full name, secret code and password.
 - `/`, `/audio`, `/video`, `/reports`, `/settings`, `/admin` inside the app.
-- The real-time, communication, history and evidence pages were deleted.
-  `/models` redirects to the model tab in settings.
+- `/realtime` live audio and video capture.
+- `/verification` communication and trusted-contact check.
+- The history and evidence pages were deleted. `/models` redirects to the
+  model tab in settings.
 
 ## 8. Email provider configuration
 

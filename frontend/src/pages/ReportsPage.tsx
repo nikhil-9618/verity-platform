@@ -603,6 +603,9 @@ function ReportsList() {
                   <Button size="sm" onClick={() => navigate('/audio')}>
                     Analyze audio
                   </Button>
+                  <Button size="sm" variant="secondary" onClick={() => navigate('/verification')}>
+                    Start verification
+                  </Button>
                 </div>
               }
             />

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  BadgeCheck,
   ChevronDown,
   FileText,
   LayoutDashboard,
   LogOut,
   Menu,
   Mic,
+  Radio,
   Settings,
   ShieldCheck,
   UserCog,
@@ -32,11 +34,15 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/audio', label: 'Audio', icon: Mic },
       { to: '/video', label: 'Video', icon: Video },
+      { to: '/realtime', label: 'Real-time', icon: Radio },
     ],
   },
   {
-    title: 'Records',
-    items: [{ to: '/reports', label: 'Reports', icon: FileText }],
+    title: 'Verify',
+    items: [
+      { to: '/verification', label: 'Communication', icon: BadgeCheck },
+      { to: '/reports', label: 'Reports', icon: FileText },
+    ],
   },
   {
     title: 'System',
