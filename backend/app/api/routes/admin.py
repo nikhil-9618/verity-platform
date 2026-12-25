@@ -1,6 +1,8 @@
 """Admin-only user management and audit inspection."""
 from __future__ import annotations
 
+import logging
+import secrets
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -11,13 +13,27 @@ from app.api.deps import client_meta, require_admin
 from app.core.config import settings
 from app.core.timeutil import iso, utcnow
 from app.database.session import get_db
-from app.models.entities import AuditLog, RefreshToken, Role, User
+from app.models.entities import (
+    AnalysisJob,
+    AuditLog,
+    EmailDelivery,
+    MediaFile,
+    OneTimeToken,
+    RefreshToken,
+    Report,
+    Role,
+    TrustedIdentity,
+    User,
+    VerificationSession,
+)
 from app.schemas.account import AccountActiveRequest
 from app.schemas.auth import RoleUpdateRequest
 from app.services.audit import serialize_audit, verify_audit_chain, write_audit
 from app.services.mailer import provider_status
+from app.services.storage import get_storage
 
 router = APIRouter(prefix="/admin", tags=["administration"])
+logger = logging.getLogger(__name__)
 
 
 def _serialize_admin_user(user: User) -> dict:
@@ -54,7 +70,7 @@ def list_users(
     admin: User = Depends(require_admin),
     db: DBSession = Depends(get_db),
 ):
-    stmt = select(User)
+    stmt = select(User).where(User.deleted_at.is_(None))
     if q:
         needle = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(func.lower(User.email).like(needle), func.lower(User.full_name).like(needle)))
@@ -70,10 +86,11 @@ def list_users(
 
     total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
     rows = db.execute(stmt.order_by(User.id.asc()).limit(limit).offset(offset)).scalars().all()
+    active_rows = User.deleted_at.is_(None)
     counts = {
-        "total": db.execute(select(func.count(User.id))).scalar_one(),
-        "unverified": db.execute(select(func.count(User.id)).where(User.email_verified.is_(False))).scalar_one(),
-        "inactive": db.execute(select(func.count(User.id)).where(User.is_active.is_(False))).scalar_one(),
+        "total": db.execute(select(func.count(User.id)).where(active_rows)).scalar_one(),
+        "unverified": db.execute(select(func.count(User.id)).where(active_rows, User.email_verified.is_(False))).scalar_one(),
+        "inactive": db.execute(select(func.count(User.id)).where(active_rows, User.is_active.is_(False))).scalar_one(),
     }
     return {"items": [_serialize_admin_user(u) for u in rows], "count": len(rows), "total": total, "counts": counts}
 
@@ -153,6 +170,91 @@ def update_user_role(user_id: int, payload: RoleUpdateRequest, request: Request,
     db.commit()
     db.refresh(target)
     return _serialize_admin_user(target)
+
+
+@router.delete("/users/{user_id}")
+def delete_user(user_id: int, request: Request, admin: User = Depends(require_admin), db: DBSession = Depends(get_db)):
+    """Erase a user's data and hide the account.
+
+    The audit chain stores actor user IDs in its hashes, so the user row is kept
+    as an anonymized tombstone: no email, no password, no sessions, no media.
+    """
+    target = db.get(User, user_id)
+    if target is None or target.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.id == admin.id:
+        raise HTTPException(status_code=400, detail="You cannot delete your own account")
+    if target.role is not None and target.role.name == "ADMIN":
+        raise HTTPException(status_code=400, detail="Change the role before deleting an admin account")
+
+    media_rows = db.execute(select(MediaFile).where(MediaFile.owner_id == target.id)).scalars().all()
+    job_rows = db.execute(select(AnalysisJob).where(AnalysisJob.owner_id == target.id)).scalars().all()
+    report_rows = db.execute(select(Report).where(Report.owner_id == target.id)).scalars().all()
+    session_rows = db.execute(select(VerificationSession).where(VerificationSession.owner_id == target.id)).scalars().all()
+    identity_rows = db.execute(select(TrustedIdentity).where(TrustedIdentity.owner_id == target.id)).scalars().all()
+    refresh_rows = db.execute(select(RefreshToken).where(RefreshToken.user_id == target.id)).scalars().all()
+    token_rows = db.execute(select(OneTimeToken).where(OneTimeToken.user_id == target.id)).scalars().all()
+    delivery_rows = db.execute(select(EmailDelivery).where(EmailDelivery.user_id == target.id)).scalars().all()
+
+    storage = get_storage()
+    for job in job_rows:
+        try:
+            storage.delete_evidence_dir(job.job_id)
+        except Exception:  # noqa: BLE001 - cleanup must not block deletion
+            logger.warning("Evidence cleanup failed for job %s", job.job_id)
+    for media in media_rows:
+        try:
+            storage.delete_file(media.storage_path)
+        except Exception:  # noqa: BLE001
+            logger.warning("Media cleanup failed for media %s", media.id)
+
+    counts = {
+        "media": len(media_rows),
+        "jobs": len(job_rows),
+        "reports": len(report_rows),
+        "verification_sessions": len(session_rows),
+        "trusted_identities": len(identity_rows),
+    }
+    for row in report_rows:
+        db.delete(row)
+    for row in job_rows:
+        db.delete(row)
+    for row in media_rows:
+        db.delete(row)
+    for row in session_rows:
+        db.delete(row)
+    for row in identity_rows:
+        db.delete(row)
+    for row in refresh_rows:
+        db.delete(row)
+    for row in token_rows:
+        db.delete(row)
+    for row in delivery_rows:
+        db.delete(row)
+    db.flush()
+
+    ip, ua = client_meta(request)
+    old_email_masked = target.email[:2] + "***" + target.email[target.email.find("@"):] if "@" in target.email else "***"
+    target.deleted_at = utcnow()
+    target.email = f"deleted-user-{target.id}@deleted.invalid"
+    target.full_name = "Deleted user"
+    target.password_hash = "deleted:" + secrets.token_hex(32)
+    target.is_active = False
+    target.email_verified = False
+    target.email_verified_at = None
+    target.token_version = int(target.token_version) + 1
+    write_audit(
+        db,
+        "admin.account_deleted",
+        "user",
+        target.id,
+        admin.id,
+        {"deleted_counts": counts, "old_email": old_email_masked, "anonymized": True},
+        ip,
+        ua,
+    )
+    db.commit()
+    return {"message": "Account data deleted and the account removed from the user list.", "user_id": user_id, "deleted": counts}
 
 
 @router.get("/audit/verify")

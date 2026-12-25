@@ -56,6 +56,7 @@ class User(Base):
     token_version = Column(Integer, nullable=False, default=1)
     email_verified = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True, index=True)
     created_at = _ts("created_at")
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
 

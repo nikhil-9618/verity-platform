@@ -1,0 +1,23 @@
+# Render Blueprint for the public frontend.
+#
+# The API service and PostgreSQL database are managed separately; see
+# docs/AUTH_DEPLOYMENT.md for their environment variables.
+#
+# The rewrite rule keeps direct links working. Without it, a request for
+# /login or /admin returns 404 because no such file exists on disk. The CDN
+# serves index.html and the client router shows the right page.
+services:
+  - type: web
+    name: varity-deepfake
+    runtime: static
+    branch: main
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE
+        value: https://verity-platform-api.onrender.com/api/v1
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

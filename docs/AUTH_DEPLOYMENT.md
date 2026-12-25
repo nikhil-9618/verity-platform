@@ -122,6 +122,7 @@ not drop tables and does not touch media files.
 | PATCH | `/api/v1/admin/users/{id}/active` | Deactivate/reactivate. Deactivation revokes sessions. |
 | POST | `/api/v1/admin/users/{id}/revoke-sessions` | Revoke one user's sessions. |
 | GET | `/api/v1/admin/audit` | Adds actor, action, prefix, resource and date filters. |
+| DELETE | `/api/v1/admin/users/{id}` | Erases a non-admin user's media, jobs, reports and verification data. The account row is anonymized and hidden so the audit chain stays valid. |
 | GET | `/api/v1/admin/status` | Safe deployment diagnostics, no secrets. |
 
 `/api/v1/health` now reports database state, dialect, email provider and whether
@@ -180,6 +181,21 @@ sites on `onrender.com`. `none` requires `Secure`, which production provides.
 
 On the frontend service keep `VITE_API_BASE=https://verity-platform-api.onrender.com/api/v1`
 and redeploy after any variable change.
+
+### Static site direct links (SPA rewrite)
+
+The frontend is a single-page app. Render must serve `index.html` for every route,
+or a direct link such as `/login` or `/admin` returns 404. Add this rule to the
+static site:
+
+| Source | Destination | Action |
+| --- | --- | --- |
+| `/*` | `/index.html` | Rewrite |
+
+`render.yaml` in the repository root holds this rule (`routes` on the static
+site), so a site created from the Blueprint keeps direct links working. If you
+recreate the site in the dashboard instead, add the same rule under
+**Settings > Redirects/Rewrites**.
 
 ## 10. Bootstrap admin procedure
 
