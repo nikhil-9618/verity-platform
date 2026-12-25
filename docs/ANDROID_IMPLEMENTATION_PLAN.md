@@ -8,7 +8,7 @@ on-device audio model.
 
 | App action | Backend endpoint | Notes |
 |---|---|---|
-| Sign in / register | `POST /api/v1/auth/login`, `POST /api/v1/auth/register` | Returns a 15-minute Bearer token and sets an HttpOnly `refresh_token` cookie. Android keeps the cookie in the HTTP cookie jar and the access token in `EncryptedSharedPreferences`. |
+| Sign in / register | `POST /api/v1/auth/code-login`, `POST /api/v1/auth/code-register` | Returns a 15-minute Bearer token and sets an HttpOnly `refresh_token` cookie. Android keeps the cookie in the HTTP cookie jar and the access token in `EncryptedSharedPreferences`. |
 | Refresh / sign out | `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | A 401 triggers one refresh attempt. A failed refresh clears tokens and returns to Login. |
 | Upload media | `POST /api/v1/media/upload` (multipart: `media_type`, `file`) | Backend enforces signature, extension, duration and size limits. The app validates first and streams the file. The backend has no chunk session, so retries restart the upload. |
 | Queue analysis | `POST /api/v1/audio/analyze`, `POST /api/v1/video/analyze` with `{media_id}` | Returns `analysis_id` (DB id) and `job_id` (`JOB-...`). |

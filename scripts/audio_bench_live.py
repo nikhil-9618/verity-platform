@@ -271,9 +271,9 @@ def cmd_run(args) -> int:
     if not todo:
         return 0
 
-    email = f"bench-{int(time.time())}@example.com"
-    call("POST", "/auth/register", body={"full_name": "Audio Bench", "email": email, "password": PASSWORD})
-    _, login = call("POST", "/auth/login", body={"email": email, "password": PASSWORD})
+    code = uuid.uuid4().hex[:4].upper()
+    call("POST", "/auth/code-register", body={"full_name": "Audio Bench", "code": code, "password": PASSWORD})
+    _, login = call("POST", "/auth/code-login", body={"code": code, "password": PASSWORD})
     token = login["access_token"]
 
     failures = 0

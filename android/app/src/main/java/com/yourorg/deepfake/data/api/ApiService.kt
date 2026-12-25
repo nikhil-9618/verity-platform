@@ -18,11 +18,11 @@ import retrofit2.http.Url
 /** All app API calls. Paths are relative to the configured /api/v1/ base URL. */
 interface DeepfakeApi {
 
-    @POST("auth/login")
-    suspend fun login(@Body body: LoginRequest): AuthResponse
+    @POST("auth/code-login")
+    suspend fun login(@Body body: CodeLoginRequest): AuthResponse
 
-    @POST("auth/register")
-    suspend fun register(@Body body: RegisterRequest): AuthResponse
+    @POST("auth/code-register")
+    suspend fun register(@Body body: CodeRegisterRequest): AuthResponse
 
     @POST("auth/logout")
     suspend fun logout(@Body body: Map<String, String> = emptyMap()): MessageResponse

@@ -116,7 +116,7 @@ private fun AccountTab(userEmail: String?, onSignOut: () -> Unit) {
             description = "Signed in with the backend account stored securely on this device.",
         )
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            KeyValue("Email", userEmail ?: "—")
+            KeyValue("Secret code", userEmail ?: "—")
             KeyValue("API base URL", BuildConfig.API_BASE_URL, mono = true)
             Text(
                 "The base URL is compiled into the ${if (BuildConfig.DEBUG) "debug" else "release"} build type. It is not editable at runtime and no API key is stored in the APK.",

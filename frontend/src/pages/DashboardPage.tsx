@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Mic, RefreshCw, Video } from 'lucide-react';
 import { api, errorMessage } from '../services/api';
 import type { AnalysisSummary, JobSummary, ModelsPayload, VerificationSessionSummary } from '../types';
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, LoadingPanel, PageHeader } from '../components/ui';
 import { formatDateTime, formatScore } from '../utils/format';
-import { InvestigationHistory } from './HistoryPage';
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [showHistory, setShowHistory] = useState(searchParams.get('history') === '1');
   const [summary, setSummary] = useState<AnalysisSummary | null>(null);
   const [models, setModels] = useState<ModelsPayload | null>(null);
   const [suspicious, setSuspicious] = useState<JobSummary[]>([]);
@@ -153,33 +150,9 @@ export function DashboardPage() {
             )}
           </Card>
 
-          {showHistory ? (
-            <Card>
-              <CardHeader
-                kicker="All investigations"
-                title="Investigation history"
-                description="All analysis jobs owned by your account. Filter by date, media type, job state, classification or report status."
-              />
-              <div className="p-3">
-                <InvestigationHistory onClose={() => setShowHistory(false)} />
-              </div>
-            </Card>
-          ) : (
-            <Card>
-              <CardHeader
-                kicker="Recent investigations"
-                title="Analysis jobs"
-                actions={
-                  <button
-                    type="button"
-                    onClick={() => setShowHistory(true)}
-                    className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
-                  >
-                    View all →
-                  </button>
-                }
-              />
-              {!summary || summary.recent.length === 0 ? (
+          <Card>
+            <CardHeader kicker="Recent investigations" title="Analysis jobs" />
+            {!summary || summary.recent.length === 0 ? (
                 <EmptyState title="No investigations yet" description="Upload audio or video to begin." />
               ) : (
                 <div className="overflow-x-auto">
@@ -222,9 +195,8 @@ export function DashboardPage() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </Card>
-          )}
+            )}
+          </Card>
         </div>
 
         <aside className="min-w-0 space-y-4">

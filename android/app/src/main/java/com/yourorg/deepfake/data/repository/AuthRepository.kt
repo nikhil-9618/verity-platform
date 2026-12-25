@@ -2,8 +2,8 @@ package com.yourorg.deepfake.data.repository
 
 import com.yourorg.deepfake.data.api.ApiException
 import com.yourorg.deepfake.data.api.DeepfakeApi
-import com.yourorg.deepfake.data.api.LoginRequest
-import com.yourorg.deepfake.data.api.RegisterRequest
+import com.yourorg.deepfake.data.api.CodeLoginRequest
+import com.yourorg.deepfake.data.api.CodeRegisterRequest
 import com.yourorg.deepfake.data.api.UserDto
 import com.yourorg.deepfake.data.api.apiCall
 import com.yourorg.deepfake.data.api.EncryptedCookieJar
@@ -28,13 +28,13 @@ class AuthRepository @Inject constructor(
         return user
     }
 
-    suspend fun login(email: String, password: String): UserDto = apiCall(moshi) {
-        val auth = api.login(LoginRequest(email.trim(), password))
+    suspend fun login(code: String, password: String): UserDto = apiCall(moshi) {
+        val auth = api.login(CodeLoginRequest(code.trim().uppercase(), password))
         save(auth.accessToken, auth.user)
     }
 
-    suspend fun register(email: String, password: String): UserDto = apiCall(moshi) {
-        val auth = api.register(RegisterRequest(email.trim(), password))
+    suspend fun register(fullName: String, code: String, password: String): UserDto = apiCall(moshi) {
+        val auth = api.register(CodeRegisterRequest(fullName.trim(), code.trim().uppercase(), password))
         save(auth.accessToken, auth.user)
     }
 

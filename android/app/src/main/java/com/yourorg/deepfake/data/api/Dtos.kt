@@ -6,13 +6,18 @@ import com.squareup.moshi.Json
 // Auth
 // ---------------------------------------------------------------------------
 
-data class LoginRequest(val email: String, val password: String)
+data class CodeLoginRequest(val code: String, val password: String)
 
-data class RegisterRequest(val email: String, val password: String)
+data class CodeRegisterRequest(
+    @Json(name = "full_name") val fullName: String,
+    val code: String,
+    val password: String,
+)
 
 data class UserDto(
     val id: Long,
     val email: String,
+    @Json(name = "login_code") val loginCode: String? = null,
     @Json(name = "full_name") val fullName: String? = null,
     val role: String? = null,
     @Json(name = "is_active") val isActive: Boolean = true,

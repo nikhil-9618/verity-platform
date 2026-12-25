@@ -75,10 +75,10 @@ def poll(token: str, analysis_id: int, timeout=240):
 
 
 def main() -> int:
-    email = f"live-check-{int(time.time())}@example.com"
-    status, _ = call("POST", "/auth/register", body={"full_name": "Live Check", "email": email, "password": "Str0ngPass!2026!"})
+    code = uuid.uuid4().hex[:4].upper()
+    status, _ = call("POST", "/auth/code-register", body={"full_name": "Live Check", "code": code, "password": "Str0ngPass!2026!"})
     print("register", status)
-    status, login = call("POST", "/auth/login", body={"email": email, "password": "Str0ngPass!2026!"})
+    status, login = call("POST", "/auth/code-login", body={"code": code, "password": "Str0ngPass!2026!"})
     print("login", status)
     token = login["access_token"]
 

@@ -25,7 +25,7 @@ os.environ.update(
         "AUTH_RATE_LIMIT_PER_MINUTE": "10000",
         "BOOTSTRAP_ADMIN_EMAIL": "",
         "BOOTSTRAP_ADMIN_PASSWORD": "",
-        "REQUIRE_EMAIL_VERIFICATION": "true",
+        "REQUIRE_EMAIL_VERIFICATION": "false",
         "EMAIL_PROVIDER": "development",
         "EMAIL_MAX_ATTEMPTS": "2",
         "EMAIL_RETRY_BACKOFF_SECONDS": "0",
@@ -43,6 +43,11 @@ FIXTURE_AUDIO_TTS = FIXTURES / "audio" / "synthetic_tts.wav"
 FIXTURE_VIDEO_GENUINE = FIXTURES / "video" / "genuine_dev.mp4"
 FIXTURE_VIDEO_MANIPULATED = FIXTURES / "video" / "manipulated_dev.mp4"
 FIXTURE_IMAGE = FIXTURES / "video" / "astronaut.png"
+
+
+def unique_code() -> str:
+    """A random 4-character secret code for a fresh test account."""
+    return uuid.uuid4().hex[:4].upper()
 
 
 def unique_email(prefix: str = "user") -> str:
@@ -69,30 +74,6 @@ def fresh_client():
         yield test_client
 
 
-def issue_verification_token(user_id: int) -> str:
-    """Create a real verification token for a test account (as the email link would)."""
-    from app.database.session import SessionLocal
-    from app.models.entities import User
-    from app.services.account_tokens import PURPOSE_VERIFICATION, issue_token
-
-    db = SessionLocal()
-    try:
-        user = db.get(User, user_id)
-        raw = issue_token(db, user, PURPOSE_VERIFICATION)
-        db.commit()
-        return raw
-    finally:
-        db.close()
-
-
-def verify_registered_email(client, user_id: int) -> dict:
-    """Verify through the public endpoint, like a user opening the email link."""
-    token = issue_verification_token(user_id)
-    response = client.post("/api/v1/auth/verify-email", json={"token": token})
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
 def set_role(user_id: int, role: str) -> None:
     from sqlalchemy import select
 
@@ -111,23 +92,22 @@ def set_role(user_id: int, role: str) -> None:
 
 
 def register_user(client, role: str = "ANALYST", prefix: str | None = None) -> dict:
-    email = unique_email(prefix or role.lower())
+    code = unique_code()
     response = client.post(
-        "/api/v1/auth/register",
-        json={"email": email, "password": PASSWORD, "full_name": f"Test {role.title()}"},
+        "/api/v1/auth/code-register",
+        json={"full_name": f"Test {role.title()}", "code": code, "password": PASSWORD},
     )
     assert response.status_code == 201, response.text
-    data = response.json()
-    user_id = data["user"]["id"]
-    verify_registered_email(client, user_id)
+    user_id = response.json()["user"]["id"]
     if role != "ANALYST":
         set_role(user_id, role)
-    login = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+    login = client.post("/api/v1/auth/code-login", json={"code": code, "password": PASSWORD})
     assert login.status_code == 200, login.text
     token = login.json()["access_token"]
     return {
         "id": user_id,
-        "email": email,
+        "code": code,
+        "email": login.json()["user"]["email"],
         "password": PASSWORD,
         "token": token,
         "headers": {"Authorization": f"Bearer {token}"},

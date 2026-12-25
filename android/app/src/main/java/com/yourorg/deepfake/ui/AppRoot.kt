@@ -106,7 +106,7 @@ fun AppRoot() {
                 }
                 is AuthUiState.Unauthenticated -> AuthScreen(viewModel = authViewModel, notice = state.notice)
                 is AuthUiState.Authenticated -> WorkbenchShell(
-                    userEmail = state.user.email,
+                    userEmail = state.user.loginCode ?: state.user.email,
                     onSignOut = { authViewModel.signOut() },
                 )
             }

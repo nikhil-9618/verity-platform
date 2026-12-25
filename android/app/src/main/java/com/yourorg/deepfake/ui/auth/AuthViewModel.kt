@@ -18,10 +18,12 @@ enum class AuthMode { LOGIN, REGISTER }
 
 data class AuthFormState(
     val mode: AuthMode = AuthMode.LOGIN,
-    val email: String = "",
+    val fullName: String = "",
+    val code: String = "",
     val password: String = "",
     val submitting: Boolean = false,
-    val emailError: String? = null,
+    val nameError: String? = null,
+    val codeError: String? = null,
     val passwordError: String? = null,
     val generalError: String? = null,
 )
@@ -68,8 +70,13 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun updateEmail(value: String) {
-        _form.update { it.copy(email = value, emailError = null, generalError = null) }
+    fun updateFullName(value: String) {
+        _form.update { it.copy(fullName = value.take(120), nameError = null, generalError = null) }
+    }
+
+    fun updateCode(value: String) {
+        val clean = value.filter { it.isLetterOrDigit() }.uppercase().take(4)
+        _form.update { it.copy(code = clean, codeError = null, generalError = null) }
     }
 
     fun updatePassword(value: String) {
@@ -81,7 +88,8 @@ class AuthViewModel @Inject constructor(
             it.copy(
                 mode = if (it.mode == AuthMode.LOGIN) AuthMode.REGISTER else AuthMode.LOGIN,
                 password = "",
-                emailError = null,
+                nameError = null,
+                codeError = null,
                 passwordError = null,
                 generalError = null,
             )
@@ -91,28 +99,32 @@ class AuthViewModel @Inject constructor(
     fun submit() {
         val current = _form.value
         if (current.submitting) return
-        val email = current.email.trim()
-        val emailError = when {
-            email.isEmpty() -> "Enter your email address."
-            !EMAIL_PATTERN.matches(email) -> "Enter a valid email address."
-            else -> null
+        val nameError = if (current.mode == AuthMode.REGISTER && current.fullName.isBlank()) {
+            "Enter your full name."
+        } else {
+            null
         }
+        val codeError = if (current.code.length != 4) "The secret code has 4 letters or numbers." else null
         val passwordError = when {
             current.password.isEmpty() -> "Enter your password."
-            current.mode == AuthMode.REGISTER && current.password.length < 12 -> "Use at least 12 characters."
+            current.mode == AuthMode.REGISTER && current.password.length <= 6 -> "Use more than 6 characters."
             else -> null
         }
-        if (emailError != null || passwordError != null) {
-            _form.update { it.copy(emailError = emailError, passwordError = passwordError, generalError = null) }
+        if (nameError != null || codeError != null || passwordError != null) {
+            _form.update {
+                it.copy(nameError = nameError, codeError = codeError, passwordError = passwordError, generalError = null)
+            }
             return
         }
-        _form.update { it.copy(submitting = true, emailError = null, passwordError = null, generalError = null) }
+        _form.update {
+            it.copy(submitting = true, nameError = null, codeError = null, passwordError = null, generalError = null)
+        }
         viewModelScope.launch {
             try {
                 val user = if (current.mode == AuthMode.LOGIN) {
-                    repository.login(email, current.password)
+                    repository.login(current.code, current.password)
                 } else {
-                    repository.register(email, current.password)
+                    repository.register(current.fullName.trim(), current.code, current.password)
                 }
                 _form.update { AuthFormState() }
                 _uiState.value = AuthUiState.Authenticated(user)
@@ -120,10 +132,11 @@ class AuthViewModel @Inject constructor(
                 val message = e.message
                 val lower = message.lowercase()
                 when {
-                    e.statusCode == 401 -> _form.update { it.copy(submitting = false, passwordError = "Invalid email or password.") }
-                    e.statusCode == 409 -> _form.update { it.copy(submitting = false, emailError = "An account with this email already exists.") }
+                    e.statusCode == 401 -> _form.update { it.copy(submitting = false, passwordError = "Invalid secret code or password.") }
+                    e.statusCode == 404 -> _form.update { it.copy(submitting = false, codeError = "No account uses this secret code.") }
+                    e.statusCode == 409 -> _form.update { it.copy(submitting = false, codeError = "This secret code is already in use.") }
                     e.statusCode == 422 && lower.contains("password") -> _form.update { it.copy(submitting = false, passwordError = message) }
-                    e.statusCode == 422 && lower.contains("email") -> _form.update { it.copy(submitting = false, emailError = message) }
+                    e.statusCode == 422 && lower.contains("code") -> _form.update { it.copy(submitting = false, codeError = message) }
                     else -> _form.update { it.copy(submitting = false, generalError = message) }
                 }
             } catch (e: Exception) {
@@ -139,9 +152,5 @@ class AuthViewModel @Inject constructor(
             _uiState.value = AuthUiState.Unauthenticated("You signed out. Cached results are cleared on this device.")
             onDone()
         }
-    }
-
-    private companion object {
-        val EMAIL_PATTERN = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     }
 }

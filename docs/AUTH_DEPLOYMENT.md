@@ -111,12 +111,9 @@ not drop tables and does not touch media files.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/api/v1/auth/register` | Creates an unverified account and sends a verification email. No session is issued while verification is required. |
-| POST | `/api/v1/auth/verify-email` | Consumes a verification token once. |
-| POST | `/api/v1/auth/resend-verification` | Generic 202 response, 5/min/IP and 3/hour/address. |
-| POST | `/api/v1/auth/forgot-password` | Generic 202 response, no account enumeration. |
-| POST | `/api/v1/auth/reset-password` | Sets a new Argon2id password, increments `token_version`, revokes refresh tokens, writes an audit event. |
-| GET | `/api/v1/auth/email-deliveries` | The signed-in user's delivery attempts (masked). |
+| POST | `/api/v1/auth/code-register` | Creates an account from a 4-character secret code and a password. No email is used. |
+| POST | `/api/v1/auth/code-check` | Resolves a secret code to its name before the password step. |
+| POST | `/api/v1/auth/code-login` | Signs in with a secret code and its password. |
 | POST | `/api/v1/verification/{id}/deliver-challenge` | Sends the challenge to the trusted contact email. |
 | GET | `/api/v1/admin/users` | Adds `q`, `role`, `is_active`, `email_verified`, paging, counts. |
 | PATCH | `/api/v1/admin/users/{id}/active` | Deactivate/reactivate. Deactivation revokes sessions. |
@@ -130,15 +127,14 @@ real delivery is configured.
 
 ## 7. Frontend routes and components
 
-- `/verify-email?token=...` verify state machine (checking, success, expired/used).
-- `/verify-email/pending` pending screen with resend and honest delivery status.
-- `/forgot-password` generic confirmation.
-- `/reset-password?token=...` new password with confirmation and single-use errors.
-- `/admin` users and audit, ADMIN only in navigation; the API enforces the role.
-- Login shows "Forgot password?" and offers resend when the account is unverified.
-- Settings shows email verification status and a password-reset action.
-- Communication workspace adds a delivery selector and shows email delivery status
-  without exposing the challenge value.
+Email login, email registration and email password reset were removed. The
+routes are now:
+
+- `/login` secret code, then password for that code.
+- `/register` full name, secret code and password.
+- `/`, `/audio`, `/video`, `/reports`, `/settings`, `/admin` inside the app.
+- The real-time, communication, history and evidence pages were deleted.
+  `/models` redirects to the model tab in settings.
 
 ## 8. Email provider configuration
 

@@ -93,21 +93,33 @@ fun AuthScreen(viewModel: AuthViewModel, notice: String? = null, modifier: Modif
                         InlineAlert(tone = AlertTone.Error, message = form.generalError)
                         Spacer(Modifier.height(12.dp))
                     }
+                    if (isRegister) {
+                        WorkbenchTextField(
+                            value = form.fullName,
+                            onValueChange = viewModel::updateFullName,
+                            label = "Full name",
+                            placeholder = "Alex Morgan",
+                            error = form.nameError,
+                            enabled = !form.submitting,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
                     WorkbenchTextField(
-                        value = form.email,
-                        onValueChange = viewModel::updateEmail,
-                        label = "Email",
-                        placeholder = "name@example.com",
-                        error = form.emailError,
+                        value = form.code,
+                        onValueChange = viewModel::updateCode,
+                        label = "Secret code",
+                        placeholder = "4 letters or numbers",
+                        error = form.codeError,
                         enabled = !form.submitting,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                     )
                     Spacer(Modifier.height(12.dp))
                     WorkbenchTextField(
                         value = form.password,
                         onValueChange = viewModel::updatePassword,
                         label = "Password",
-                        placeholder = if (isRegister) "At least 12 characters" else "Password",
+                        placeholder = if (isRegister) "More than 6 characters" else "Password for this code",
                         error = form.passwordError,
                         enabled = !form.submitting,
                         visualTransformation = PasswordVisualTransformation(),

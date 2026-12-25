@@ -36,8 +36,8 @@ class AuthInterceptor(private val tokenStore: TokenStore) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         val path = original.url.encodedPath
-        val skip = path.endsWith("/auth/login") ||
-            path.endsWith("/auth/register") ||
+        val skip = path.endsWith("/auth/code-login") ||
+            path.endsWith("/auth/code-register") ||
             path.endsWith("/auth/refresh") ||
             path.endsWith("/auth/logout")
         if (skip || original.header("Authorization") != null) return chain.proceed(original)
@@ -127,7 +127,7 @@ class TokenAuthenticator(
     override fun authenticate(route: Route?, response: Response): Request? {
         val request = response.request
         val path = request.url.encodedPath
-        if (path.endsWith("/auth/login") || path.endsWith("/auth/register") || path.endsWith("/auth/refresh") || path.endsWith("/auth/logout")) {
+        if (path.endsWith("/auth/code-login") || path.endsWith("/auth/code-register") || path.endsWith("/auth/refresh") || path.endsWith("/auth/logout")) {
             return null
         }
         if (responseCount(response) >= 2) return null

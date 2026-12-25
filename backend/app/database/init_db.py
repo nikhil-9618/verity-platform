@@ -98,8 +98,17 @@ def bootstrap_admin() -> None:
         if admin_role is None:
             seed_roles(db)
             admin_role = db.execute(select(Role).where(Role.name == "ADMIN")).scalar_one_or_none()
+        # The account signs in with a secret code. Use ADMN when it is free so
+        # the operator can sign in after the first deploy.
+        code_taken = db.execute(select(User).where(User.login_code == "ADMN")).scalar_one_or_none()
+        login_code = None if code_taken is not None else "ADMN"
+        if login_code is None:
+            logger.warning(
+                "The code ADMN is already in use. The new bootstrap admin has no login code; set one before signing in."
+            )
         user = User(
             email=email,
+            login_code=login_code,
             password_hash=hash_password(password),
             full_name="Administrator",
             role_id=admin_role.id,
@@ -119,7 +128,7 @@ def bootstrap_admin() -> None:
                     "user",
                     user.id,
                     user.id,
-                    {"role": "ADMIN", "email_verified": True, "source": "environment"},
+                    {"role": "ADMIN", "email_verified": True, "source": "environment", "login_code": login_code},
                     None,
                     None,
                 )
