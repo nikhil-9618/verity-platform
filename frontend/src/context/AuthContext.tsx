@@ -12,8 +12,8 @@ export interface RegisterOutcome {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<AuthUser>;
-  register: (fullName: string, email: string, password: string) => Promise<RegisterOutcome>;
+  login: (code: string, password: string) => Promise<AuthUser>;
+  register: (fullName: string, code: string, password: string) => Promise<RegisterOutcome>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<AuthUser | null>;
 }
@@ -46,18 +46,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const data = await api.post<AuthResponse>('/auth/login', { email, password }, false);
+  const login = useCallback(async (code: string, password: string) => {
+    const data = await api.post<AuthResponse>('/auth/code-login', { code: code.trim().toUpperCase(), password }, false);
     setAccessToken(data.access_token ?? null);
     setSessionHint(Boolean(data.access_token));
     setUser(data.user);
     return data.user;
   }, []);
 
-  const register = useCallback(async (fullName: string, email: string, password: string): Promise<RegisterOutcome> => {
+  const register = useCallback(async (fullName: string, code: string, password: string): Promise<RegisterOutcome> => {
     const data = await api.post<RegisterResponse>(
-      '/auth/register',
-      { full_name: fullName, email, password },
+      '/auth/code-register',
+      { full_name: fullName, code: code.trim().toUpperCase(), password },
       false,
     );
     if (data.access_token) {

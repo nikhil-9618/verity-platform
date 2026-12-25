@@ -4,6 +4,7 @@ export type Classification = 'GENUINE' | 'SUSPICIOUS' | 'INCONCLUSIVE' | 'ERROR'
 export interface AuthUser {
   id: number;
   email: string;
+  login_code: string | null;
   full_name: string | null;
   role: Role;
   is_active: boolean;

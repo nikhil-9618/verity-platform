@@ -25,7 +25,15 @@ from app.core.timeutil import iso, utcnow
 from app.database.session import get_db
 from app.models.entities import AuditLog, EmailDelivery, RefreshToken, Role, User
 from app.schemas.account import EmailOnlyRequest, ResetPasswordRequest, VerifyEmailRequest
-from app.schemas.auth import LoginRequest, PasswordChangeRequest, RefreshRequest, RegisterRequest
+from app.schemas.auth import (
+    CodeCheckRequest,
+    CodeLoginRequest,
+    CodeRegisterRequest,
+    LoginRequest,
+    PasswordChangeRequest,
+    RefreshRequest,
+    RegisterRequest,
+)
 from app.security.rate_limit import allow_request, enforce_rate_limit
 from app.services.account_tokens import (
     PURPOSE_RESET,
@@ -63,6 +71,7 @@ def serialize_user(user: User) -> dict:
     return {
         "id": user.id,
         "email": user.email,
+        "login_code": user.login_code,
         "full_name": user.full_name,
         "role": user.role.name if user.role else None,
         "is_active": bool(user.is_active),
@@ -370,6 +379,100 @@ def login(payload: LoginRequest, request: Request, response: Response, db: DBSes
         user.password_hash = hash_password(payload.password)
     access, expires_in = _issue_tokens(db, user, response)
     write_audit(db, "auth.login", "user", user.id, user.id, {"role": user.role.name if user.role else None}, ip, ua)
+    db.commit()
+    return {
+        "access_token": access,
+        "token_type": "bearer",
+        "expires_in": expires_in,
+        "user": serialize_user(user),
+        "verification_required": False,
+        "email_verified": bool(user.email_verified),
+    }
+
+
+def _normalize_code(value: str) -> str:
+    return value.strip().upper()
+
+
+@router.post("/code-check")
+def code_check(payload: CodeCheckRequest, request: Request, db: DBSession = Depends(get_db)):
+    """Resolve a secret code before the password step. Never reveals the password."""
+    enforce_rate_limit(request, "auth", settings.AUTH_RATE_LIMIT_PER_MINUTE)
+    code = _normalize_code(payload.code)
+    user = db.execute(select(User).where(User.login_code == code)).scalar_one_or_none()
+    if user is None or user.deleted_at is not None or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No account uses this secret code")
+    return {"code": code, "full_name": user.full_name, "role": user.role.name if user.role else "ANALYST"}
+
+
+@router.post("/code-register", status_code=status.HTTP_201_CREATED)
+def code_register(payload: CodeRegisterRequest, request: Request, response: Response, db: DBSession = Depends(get_db)):
+    """Create an account with a 4-character secret code and a password. No email is used."""
+    enforce_rate_limit(request, "auth", settings.AUTH_RATE_LIMIT_PER_MINUTE)
+    code = _normalize_code(payload.code)
+    existing = db.execute(select(User).where(User.login_code == code)).scalar_one_or_none()
+    if existing is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This secret code is already in use")
+    role = db.execute(select(Role).where(Role.name == "ANALYST")).scalar_one_or_none()
+    if role is None:
+        role = Role(name="ANALYST", description="Can upload, analyze and run verification workflows")
+        db.add(role)
+        db.flush()
+    user = User(
+        email=f"{code.lower()}@code.local",
+        login_code=code,
+        password_hash=hash_password(payload.password),
+        full_name=payload.full_name.strip(),
+        role_id=role.id,
+        role=role,
+        is_active=True,
+        token_version=1,
+        email_verified=True,
+        email_verified_at=utcnow(),
+    )
+    db.add(user)
+    db.flush()
+    ip, ua = client_meta(request)
+    write_audit(db, "auth.registered", "user", user.id, user.id, {"role": role.name, "method": "secret_code"}, ip, ua)
+    access, expires_in = _issue_tokens(db, user, response)
+    db.commit()
+    db.refresh(user)
+    return {
+        "access_token": access,
+        "token_type": "bearer",
+        "expires_in": expires_in,
+        "user": serialize_user(user),
+        "verification_required": False,
+        "email_verified": True,
+    }
+
+
+@router.post("/code-login")
+def code_login(payload: CodeLoginRequest, request: Request, response: Response, db: DBSession = Depends(get_db)):
+    """Sign in with a secret code and its password. Email verification is never required."""
+    enforce_rate_limit(request, "auth", settings.AUTH_RATE_LIMIT_PER_MINUTE)
+    code = _normalize_code(payload.code)
+    ip, ua = client_meta(request)
+    user = db.execute(select(User).where(User.login_code == code)).scalar_one_or_none()
+    if user is None or user.deleted_at is not None or not verify_password(payload.password, user.password_hash):
+        write_audit(
+            db,
+            "auth.login_failed",
+            "user",
+            user.id if user else None,
+            user.id if user else None,
+            {"reason": "invalid_code_or_password", "method": "secret_code"},
+            ip,
+            ua,
+        )
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid secret code or password", headers={"WWW-Authenticate": "Bearer"})
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
+    if password_needs_rehash(user.password_hash):
+        user.password_hash = hash_password(payload.password)
+    access, expires_in = _issue_tokens(db, user, response)
+    write_audit(db, "auth.login", "user", user.id, user.id, {"role": user.role.name if user.role else None, "method": "secret_code"}, ip, ua)
     db.commit()
     return {
         "access_token": access,

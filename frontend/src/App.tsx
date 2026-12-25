@@ -11,7 +11,6 @@ import { RealtimePage } from './pages/RealtimePage';
 import { VerificationPage } from './pages/VerificationPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, VerifyPendingPage } from './pages/AccountPages';
 import { AdminPage } from './pages/AdminPage';
 
 function ProtectedRoute() {
@@ -36,10 +35,6 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
-      <Route path="/verify-email" element={<VerifyEmailPage />} />
-      <Route path="/verify-email/pending" element={<VerifyPendingPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/audio" element={<AudioAnalyzerPage />} />

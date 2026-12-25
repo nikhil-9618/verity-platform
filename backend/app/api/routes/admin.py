@@ -40,6 +40,7 @@ def _serialize_admin_user(user: User) -> dict:
     return {
         "id": user.id,
         "email": user.email,
+        "login_code": user.login_code,
         "full_name": user.full_name,
         "role": user.role.name if user.role else None,
         "is_active": bool(user.is_active),
@@ -73,7 +74,13 @@ def list_users(
     stmt = select(User).where(User.deleted_at.is_(None))
     if q:
         needle = f"%{q.strip().lower()}%"
-        stmt = stmt.where(or_(func.lower(User.email).like(needle), func.lower(User.full_name).like(needle)))
+        stmt = stmt.where(
+            or_(
+                func.lower(User.email).like(needle),
+                func.lower(User.full_name).like(needle),
+                func.lower(User.login_code).like(needle),
+            )
+        )
     if role:
         wanted = role.strip().upper()
         if wanted not in ("ADMIN", "ANALYST", "VIEWER"):
@@ -237,6 +244,7 @@ def delete_user(user_id: int, request: Request, admin: User = Depends(require_ad
     old_email_masked = target.email[:2] + "***" + target.email[target.email.find("@"):] if "@" in target.email else "***"
     target.deleted_at = utcnow()
     target.email = f"deleted-user-{target.id}@deleted.invalid"
+    target.login_code = None
     target.full_name = "Deleted user"
     target.password_hash = "deleted:" + secrets.token_hex(32)
     target.is_active = False

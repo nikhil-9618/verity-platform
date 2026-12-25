@@ -1,8 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, MailCheck, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, KeyRound, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { ApiError, api, errorMessage } from '../services/api';
+import { api, errorMessage } from '../services/api';
 import { Alert, Button, Field } from '../components/ui';
 
 export function AuthShell({
@@ -17,8 +17,8 @@ export function AuthShell({
   footer: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ink-950 px-4 py-8">
-      <div className="w-full max-w-[360px]">
+    <div className="auth-screen flex min-h-screen items-center justify-center bg-ink-950 px-4 py-8">
+      <div className="auth-card w-full max-w-[380px]">
         <div className="mb-4 flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-cyan-300" aria-hidden />
           <span className="text-[13px] font-semibold text-white">Deepfake Detection</span>
@@ -34,63 +34,81 @@ export function AuthShell({
   );
 }
 
+interface CodeProfile {
+  code: string;
+  full_name: string;
+  role: string;
+}
+
+function cleanCode(value: string): string {
+  return value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4);
+}
+
 export function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const state = (location.state as { from?: { pathname?: string }; notice?: string; email?: string } | null) || null;
-  const [email, setEmail] = useState(state?.email ?? '');
+  const state = (location.state as { from?: { pathname?: string }; notice?: string } | null) || null;
+  const [step, setStep] = useState<'code' | 'password'>('code');
+  const [code, setCode] = useState('');
+  const [profile, setProfile] = useState<CodeProfile | null>(null);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [needsVerification, setNeedsVerification] = useState(false);
-  const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [resendBusy, setResendBusy] = useState(false);
 
   if (user) return <Navigate to={state?.from?.pathname || '/'} replace />;
 
-  const submit = async (event: FormEvent) => {
+  const submitCode = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
-    setNeedsVerification(false);
-    setResendNotice(null);
+    const next = cleanCode(code);
+    if (next.length !== 4) {
+      setError('The secret code has exactly 4 characters.');
+      return;
+    }
     setBusy(true);
     try {
-      await login(email.trim(), password);
-      navigate(state?.from?.pathname || '/', { replace: true });
+      const result = await api.post<CodeProfile>('/auth/code-check', { code: next }, false);
+      setCode(next);
+      setProfile(result);
+      setPassword('');
+      setStep('password');
     } catch (err) {
-      if (err instanceof ApiError && err.status === 403 && /verif/i.test(err.message)) {
-        setNeedsVerification(true);
-      }
       setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
   };
 
-  const resend = async () => {
-    if (!email.trim()) return;
-    setResendBusy(true);
-    setResendNotice(null);
+  const submitPassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
     try {
-      const response = await api.post<{ message: string }>('/auth/resend-verification', { email: email.trim() }, false);
-      setResendNotice(response.message);
+      await login(code, password);
+      navigate(state?.from?.pathname || '/', { replace: true });
     } catch (err) {
-      setResendNotice(errorMessage(err));
+      setError(errorMessage(err));
     } finally {
-      setResendBusy(false);
+      setBusy(false);
     }
+  };
+
+  const backToCode = () => {
+    setStep('code');
+    setPassword('');
+    setError(null);
   };
 
   return (
     <AuthShell
       heading="Sign in"
-      subheading="Sign in to your workspace."
+      subheading="Use your secret code and password."
       footer={
         <>
           No account yet?{' '}
-          <Link to="/register" className="font-medium text-cyan-300 hover:text-cyan-200">
-            Create an account
+          <Link to="/register" className="font-medium text-cyan-300 transition-colors duration-150 hover:text-cyan-200">
+            Create one
           </Link>
         </>
       }
@@ -101,54 +119,70 @@ export function LoginPage() {
         </Alert>
       )}
       {error && (
-        <Alert tone="danger" className="mb-3" title="Sign-in failed">
+        <Alert tone="danger" className="mb-3" title={step === 'code' ? 'Code not accepted' : 'Sign-in failed'}>
           {error}
-          {needsVerification && (
-            <Button size="sm" variant="secondary" icon={MailCheck} className="mt-2" loading={resendBusy} onClick={() => void resend()}>
-              Resend verification email
-            </Button>
-          )}
         </Alert>
       )}
-      {resendNotice && (
-        <Alert tone="info" className="mb-3" title="Verification email">
-          {resendNotice}
-        </Alert>
+
+      {step === 'code' ? (
+        <form key="code" onSubmit={submitCode} className="auth-step space-y-3" noValidate>
+          <div className="kicker">Step 1 of 2</div>
+          <Field
+            label="Secret code"
+            htmlFor="login-code"
+            hint="4 letters or numbers. Each code belongs to one person."
+          >
+            <input
+              id="login-code"
+              type="text"
+              inputMode="text"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={4}
+              autoFocus
+              required
+              className="input text-center font-mono text-lg uppercase tracking-[0.5em]"
+              placeholder="••••"
+              value={code}
+              onChange={(event) => setCode(cleanCode(event.target.value))}
+            />
+          </Field>
+          <Button type="submit" loading={busy} icon={ArrowRight} className="w-full" disabled={cleanCode(code).length !== 4}>
+            {busy ? 'Checking code…' : 'Continue'}
+          </Button>
+        </form>
+      ) : (
+        <form key="password" onSubmit={submitPassword} className="auth-step space-y-3" noValidate>
+          <div className="kicker">Step 2 of 2</div>
+          <div className="flex items-center gap-2 rounded-sm border border-slate-800 bg-ink-950 px-2.5 py-2">
+            <KeyRound className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden />
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium text-slate-100">{profile?.full_name || 'Account'}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">Code {code}</p>
+            </div>
+          </div>
+          <Field label="Password" htmlFor="login-password">
+            <input
+              id="login-password"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              required
+              className="input"
+              placeholder="Password for this code"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </Field>
+          <Button type="submit" loading={busy} icon={ArrowRight} className="w-full" disabled={!password}>
+            {busy ? 'Signing in…' : 'Sign in'}
+          </Button>
+          <Button type="button" variant="ghost" icon={ArrowLeft} className="w-full" onClick={backToCode} disabled={busy}>
+            Use a different code
+          </Button>
+        </form>
       )}
-      <form onSubmit={submit} className="space-y-3" noValidate>
-        <Field label="Email address" htmlFor="login-email">
-          <input
-            id="login-email"
-            type="email"
-            autoComplete="email"
-            required
-            className="input"
-            placeholder="analyst@organization.example"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </Field>
-        <Field label="Password" htmlFor="login-password">
-          <input
-            id="login-password"
-            type="password"
-            autoComplete="current-password"
-            required
-            className="input"
-            placeholder="Enter your password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </Field>
-        <div className="flex justify-end">
-          <Link to="/forgot-password" className="text-xs font-medium text-cyan-300 hover:text-cyan-200">
-            Forgot password?
-          </Link>
-        </div>
-        <Button type="submit" loading={busy} icon={ArrowRight} className="w-full" disabled={!email || !password}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </Button>
-      </form>
     </AuthShell>
   );
 }
@@ -157,7 +191,7 @@ export function RegisterPage() {
   const { user, register } = useAuth();
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -168,18 +202,23 @@ export function RegisterPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
+    if (cleanCode(code).length !== 4) {
+      setError('Choose a secret code with exactly 4 letters or numbers.');
+      return;
+    }
+    if (password.length <= 6) {
+      setError('The password must be longer than 6 characters.');
+      return;
+    }
     if (password !== confirm) {
       setError('Passwords do not match.');
       return;
     }
     setBusy(true);
     try {
-      const outcome = await register(fullName.trim(), email.trim(), password);
+      const outcome = await register(fullName.trim(), cleanCode(code), password);
       if (outcome.verificationRequired) {
-        navigate('/verify-email/pending', {
-          replace: true,
-          state: { email: outcome.user.email, message: outcome.message, delivery: outcome.delivery },
-        });
+        navigate('/', { replace: true });
         return;
       }
       navigate('/', { replace: true });
@@ -192,12 +231,12 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      heading="Create account"
-      subheading="New accounts start with the Analyst role. You must verify your email before you can sign in."
+      heading="Create an account"
+      subheading="Pick a secret code and a password. No email is needed."
       footer={
         <>
           Already registered?{' '}
-          <Link to="/login" className="font-medium text-cyan-300 hover:text-cyan-200">
+          <Link to="/login" className="font-medium text-cyan-300 transition-colors duration-150 hover:text-cyan-200">
             Sign in
           </Link>
         </>
@@ -208,7 +247,7 @@ export function RegisterPage() {
           {error}
         </Alert>
       )}
-      <form onSubmit={submit} className="space-y-3" noValidate>
+      <form onSubmit={submit} className="auth-step space-y-3" noValidate>
         <Field label="Full name" htmlFor="register-name">
           <input
             id="register-name"
@@ -222,35 +261,44 @@ export function RegisterPage() {
             onChange={(event) => setFullName(event.target.value)}
           />
         </Field>
-        <Field label="Email address" htmlFor="register-email">
+        <Field
+          label="Secret code"
+          htmlFor="register-code"
+          hint="4 letters or numbers. One code belongs to one person and cannot be reused."
+        >
           <input
-            id="register-email"
-            type="email"
-            autoComplete="email"
+            id="register-code"
+            type="text"
+            inputMode="text"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={4}
             required
-            className="input"
-            placeholder="analyst@organization.example"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            className="input text-center font-mono text-lg uppercase tracking-[0.5em]"
+            placeholder="••••"
+            value={code}
+            onChange={(event) => setCode(cleanCode(event.target.value))}
           />
         </Field>
-        <Field
-          label="Password"
-          htmlFor="register-password"
-          hint="At least 12 characters, with uppercase and lowercase letters and a number."
-        >
+        <Field label="Password" htmlFor="register-password" hint="More than 6 characters.">
           <input
             id="register-password"
             type="password"
             autoComplete="new-password"
             required
+            minLength={7}
             className="input"
-            placeholder="Create a strong password"
+            placeholder="At least 7 characters"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
         </Field>
-        <Field label="Confirm password" htmlFor="register-confirm" error={confirm && confirm !== password ? 'Passwords do not match.' : null}>
+        <Field
+          label="Confirm password"
+          htmlFor="register-confirm"
+          error={confirm && confirm !== password ? 'Passwords do not match.' : null}
+        >
           <input
             id="register-confirm"
             type="password"
@@ -262,7 +310,13 @@ export function RegisterPage() {
             onChange={(event) => setConfirm(event.target.value)}
           />
         </Field>
-        <Button type="submit" loading={busy} icon={ShieldCheck} className="w-full" disabled={!fullName || !email || !password || !confirm}>
+        <Button
+          type="submit"
+          loading={busy}
+          icon={ShieldCheck}
+          className="w-full"
+          disabled={!fullName || cleanCode(code).length !== 4 || password.length <= 6 || !confirm}
+        >
           {busy ? 'Creating account…' : 'Create account'}
         </Button>
       </form>

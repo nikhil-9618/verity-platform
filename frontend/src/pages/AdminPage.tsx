@@ -9,6 +9,7 @@ import { formatDateTime, prettyLabel } from '../utils/format';
 interface AdminUserRow {
   id: number;
   email: string;
+  login_code: string | null;
   full_name: string | null;
   role: 'ADMIN' | 'ANALYST' | 'VIEWER';
   is_active: boolean;
@@ -40,7 +41,6 @@ export function AdminPage() {
   const [counts, setCounts] = useState<{ total: number; unverified: number; inactive: number } | null>(null);
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
-  const [verifiedFilter, setVerifiedFilter] = useState('');
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState<string | null>(null);
   const [busyUser, setBusyUser] = useState<number | null>(null);
@@ -67,7 +67,6 @@ export function AdminPage() {
       const params = new URLSearchParams();
       if (query.trim()) params.set('q', query.trim());
       if (roleFilter) params.set('role', roleFilter);
-      if (verifiedFilter) params.set('email_verified', verifiedFilter);
       const response = await api.get<{
         items: AdminUserRow[];
         counts: { total: number; unverified: number; inactive: number };
@@ -80,7 +79,7 @@ export function AdminPage() {
     } finally {
       setUsersLoading(false);
     }
-  }, [isAdmin, query, roleFilter, verifiedFilter]);
+  }, [isAdmin, query, roleFilter]);
 
   const loadAudit = useCallback(async () => {
     if (!isAdmin) return;
@@ -248,7 +247,7 @@ export function AdminPage() {
               <input
                 id="admin-search"
                 className="input"
-                placeholder="Email or name"
+                placeholder="Secret code or name"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
@@ -264,13 +263,6 @@ export function AdminPage() {
                 <option value="VIEWER">VIEWER</option>
               </select>
             </Field>
-            <Field label="Email status" htmlFor="admin-verified-filter">
-              <select id="admin-verified-filter" className="select" value={verifiedFilter} onChange={(event) => setVerifiedFilter(event.target.value)}>
-                <option value="">All</option>
-                <option value="true">Verified</option>
-                <option value="false">Unverified</option>
-              </select>
-            </Field>
           </div>
 
           {usersLoading && users.length === 0 ? (
@@ -284,7 +276,7 @@ export function AdminPage() {
                   <tr>
                     <th>User</th>
                     <th>Role</th>
-                    <th>Email</th>
+                    <th>Secret code</th>
                     <th>Status</th>
                     <th>Created</th>
                     <th>New role</th>
@@ -299,11 +291,8 @@ export function AdminPage() {
                         <span className="font-mono text-[10px] text-slate-500">#{row.id}</span>
                       </td>
                       <td><Badge value={row.role} /></td>
-                      <td className="text-xs text-slate-300">
-                        <span className="block max-w-[220px] truncate">{row.email}</span>
-                        <span className={row.email_verified ? 'text-emerald-300' : 'text-amber-300'}>
-                          {row.email_verified ? 'verified' : 'not verified'}
-                        </span>
+                      <td className="font-mono text-[13px] uppercase tracking-[0.24em] text-slate-200">
+                        {row.login_code ?? '—'}
                       </td>
                       <td>
                         <Badge value={row.is_active ? 'ACTIVE' : 'DEACTIVATED'} tone={row.is_active ? 'VERIFIED' : 'FAILED'} />
@@ -311,7 +300,7 @@ export function AdminPage() {
                       <td className="whitespace-nowrap text-xs text-slate-400">{formatDateTime(row.created_at)}</td>
                       <td>
                         <select
-                          aria-label={`Role for ${row.email}`}
+                          aria-label={`Role for ${row.login_code ?? row.email}`}
                           className="select py-1.5 text-xs"
                           value={roleDrafts[row.id] ?? row.role}
                           disabled={busyUser === row.id}

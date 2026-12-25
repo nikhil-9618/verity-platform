@@ -23,6 +23,7 @@ import { formatBytes, formatDateTime, formatSeconds, prettyLabel } from '../util
 interface AdminUser {
   id: number;
   email: string;
+  login_code: string | null;
   full_name: string | null;
   role: string;
   is_active: boolean;
@@ -196,15 +197,9 @@ export function SettingsPage() {
           <div className="space-y-4 p-5">
             <dl className="grid grid-cols-2 gap-4 rounded-xl border border-slate-800 bg-ink-950/40 p-4">
               <KeyValue label="Full name" value={user?.full_name || '—'} />
-              <KeyValue label="Email" value={user?.email ?? '—'} />
               <KeyValue
-                label="Email verified"
-                value={
-                  <Badge
-                    value={user?.email_verified ? 'VERIFIED' : 'NOT VERIFIED'}
-                    tone={user?.email_verified ? 'VERIFIED' : 'PENDING'}
-                  />
-                }
+                label="Secret code"
+                value={<span className="font-mono uppercase tracking-[0.3em]">{user?.login_code ?? '—'}</span>}
               />
               <KeyValue label="Role" value={<Badge value={user?.role ?? 'VIEWER'} tone={roleTone} />} />
               <KeyValue label="Account created" value={formatDateTime(user?.created_at)} />
@@ -225,15 +220,6 @@ export function SettingsPage() {
                 }}
               >
                 Sign out of this session
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={async () => {
-                  await logout();
-                  navigate('/forgot-password', { replace: true });
-                }}
-              >
-                Request a password reset
               </Button>
             </div>
           </div>
@@ -437,7 +423,7 @@ export function SettingsPage() {
                   <thead>
                     <tr>
                       <th>User</th>
-                      <th>Email</th>
+                      <th>Secret code</th>
                       <th>Current role</th>
                       <th>Created</th>
                       <th>New role</th>
@@ -448,14 +434,14 @@ export function SettingsPage() {
                     {adminUsers.map((target) => (
                       <tr key={target.id}>
                         <td>{target.full_name || '—'} {target.id === user.id && <span className="ml-1 font-mono text-[10px] text-cyan-300">(you)</span>}</td>
-                        <td className="text-xs text-slate-400">{target.email}</td>
+                        <td className="font-mono text-xs uppercase tracking-[0.24em] text-slate-300">{target.login_code ?? '—'}</td>
                         <td>
                           <Badge value={target.role} />
                         </td>
                         <td className="whitespace-nowrap text-xs text-slate-400">{formatDateTime(target.created_at)}</td>
                         <td>
                           <select
-                            aria-label={`Role for ${target.email}`}
+                            aria-label={`Role for ${target.login_code ?? target.email}`}
                             className="select py-1.5 text-xs"
                             value={roleDrafts[target.id] ?? target.role}
                             onChange={(event) => setRoleDrafts((prev) => ({ ...prev, [target.id]: event.target.value }))}

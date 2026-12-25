@@ -106,7 +106,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-sm transition-colors duration-100 focus-visible:outline-none disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-ink-850 disabled:text-slate-600',
+        'inline-flex items-center justify-center gap-1.5 rounded-sm transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-out active:scale-[0.985] focus-visible:outline-none disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-ink-850 disabled:text-slate-600 disabled:active:scale-100',
         size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-[13px]',
         BUTTON_VARIANTS[variant],
         className,

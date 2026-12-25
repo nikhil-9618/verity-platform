@@ -50,8 +50,8 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   },
 ];
 
-function initialsFor(name?: string | null, email?: string): string {
-  const source = (name || email || '?').trim();
+function initialsFor(name?: string | null, code?: string | null): string {
+  const source = (name || code || '?').trim();
   const parts = source.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
   return source.slice(0, 2).toUpperCase();
@@ -216,13 +216,15 @@ export function Layout() {
               <details className="relative">
                 <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm border border-slate-800 bg-ink-850 px-2 py-1 text-xs text-slate-300 hover:bg-ink-800">
                   <span className="flex h-4 w-4 items-center justify-center rounded-sm bg-ink-700 font-mono text-[9px] text-slate-200">
-                    {initialsFor(user?.full_name, user?.email)}
+                    {initialsFor(user?.full_name, user?.login_code)}
                   </span>
-                  <span className="hidden max-w-[140px] truncate sm:inline">{user?.full_name || user?.email}</span>
+                  <span className="hidden max-w-[140px] truncate sm:inline">{user?.full_name || user?.login_code}</span>
                   <ChevronDown className="h-3 w-3 text-slate-500" aria-hidden />
                 </summary>
                 <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-sm border border-slate-800 bg-ink-900 p-1 shadow-lg">
-                  <p className="truncate px-2 py-1 font-mono text-[10px] text-slate-500">{user?.email}</p>
+                  <p className="truncate px-2 py-1 font-mono text-[10px] text-slate-500">
+                    {user?.login_code ? `Code ${user.login_code}` : user?.email}
+                  </p>
                   <button
                     type="button"
                     onClick={() => navigate('/settings')}
@@ -248,7 +250,9 @@ export function Layout() {
         </header>
 
         <main className="mx-auto max-w-[1440px] px-4 py-4 md:px-6 md:py-5">
-          <Outlet />
+          <div key={location.pathname} className="page-enter">
+            <Outlet />
+          </div>
           <footer className="mt-8 flex flex-col gap-1 border-t border-slate-800 pt-3 font-mono text-[10px] text-slate-600 sm:flex-row sm:justify-between">
             <span>Deepfake Detection</span>
             <span>Detection is not proof of manipulation. Results are for review.</span>
