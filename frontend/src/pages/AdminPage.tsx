@@ -33,6 +33,12 @@ interface AdminStatus {
   frontend_base_url: string;
 }
 
+function deleteTitle(row: AdminUserRow, currentUserId: number | undefined): string {
+  if (row.id === currentUserId) return 'You cannot delete your own account';
+  if (row.role === 'ADMIN') return 'The role must change first: change it, then delete the account';
+  return 'Delete this account and its data';
+}
+
 export function AdminPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
@@ -164,7 +170,7 @@ export function AdminPage() {
   };
 
   const deleteUser = async (target: AdminUserRow) => {
-    if (target.id === user?.id) return;
+    if (target.id === user?.id || target.role === 'ADMIN') return;
     const label = target.login_code ? `secret code ${target.login_code}` : `account #${target.id}`;
     const ok = window.confirm(
       `Delete ${label}? This erases the account, its media, analyses and reports. It cannot be undone.`,
@@ -351,12 +357,8 @@ export function AdminPage() {
                           <Button
                             size="sm"
                             variant="danger"
-                            disabled={row.id === user?.id || busyUser === row.id}
-                            title={
-                              row.id === user?.id
-                                ? 'You cannot delete your own account'
-                                : 'Delete this account and its data'
-                            }
+                            disabled={row.id === user?.id || row.role === 'ADMIN' || busyUser === row.id}
+                            title={deleteTitle(row, user?.id)}
                             onClick={() => void deleteUser(row)}
                           >
                             Delete
