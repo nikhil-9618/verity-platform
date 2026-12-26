@@ -288,11 +288,11 @@ export function RealtimeWorkspace() {
           const vw = captureVideo.videoWidth;
           const vh = captureVideo.videoHeight;
           if (!vw || !vh || !ctx) return;
-          const scale = Math.min(1, 640 / vw);
+          const scale = Math.min(1, 960 / vw);
           canvas.width = Math.round(vw * scale);
           canvas.height = Math.round(vh * scale);
           ctx.drawImage(captureVideo, 0, 0, canvas.width, canvas.height);
-          const encoded = canvas.toDataURL('image/jpeg', 0.65).split(',')[1];
+          const encoded = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
           if (!encoded) return;
           ws.send(
             JSON.stringify({
@@ -379,7 +379,7 @@ export function RealtimeWorkspace() {
             description={
               mode === 'audio'
                 ? 'Audio is resampled in your browser to 16 kHz mono PCM and sent as overlapping 2-second windows.'
-                : 'Frames are captured every interval, JPEG-encoded in your browser and sent for face detection and scoring.'
+                : 'Frames are captured every interval at up to 960 px, JPEG-encoded in your browser and sent for face detection and scoring.'
             }
           />
           <div className="space-y-4 p-5">
@@ -501,8 +501,8 @@ export function RealtimeWorkspace() {
                         : `${latest.stream?.face_frames_in_window ?? 0} / ${latest.stream?.min_face_frames ?? 5} face frames collected`}
                     </p>
                     <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                      A live score within {(Number(latest.provisional_margin ?? sessionInfo?.provisional_margin ?? 0.05) * 100).toFixed(0)}% of the model threshold
-                      stays INCONCLUSIVE, because live capture differs from the calibration corpus.
+                      A live score within {(Number(latest.provisional_margin ?? sessionInfo?.provisional_margin ?? 0.2) * 100).toFixed(0)}% of the model threshold
+                      stays INCONCLUSIVE. Live capture differs from the calibration corpus, so this live view is conservative. Use file analysis for a verdict.
                     </p>
                   </div>
                   <div className="panel-soft p-4">

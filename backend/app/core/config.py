@@ -92,10 +92,15 @@ class Settings(BaseSettings):
     WS_MAX_MESSAGE_BYTES: int = 1_500_000
     REALTIME_VIDEO_MIN_FRAMES: int = 5
     REALTIME_VIDEO_MAX_HISTORY: int = 30
-    # Live windows and frames add codec, lighting and room-noise differences that
-    # the file calibration corpus does not contain. A live score within this
-    # margin of the model threshold stays INCONCLUSIVE, not SUSPICIOUS.
-    REALTIME_PROVISIONAL_MARGIN: float = 0.05
+    # Live windows and frames add codec, lighting, room-noise and camera
+    # differences that the file calibration corpus does not contain. A live
+    # score within this margin of the model threshold stays INCONCLUSIVE, not
+    # SUSPICIOUS. The values come from scoring real capture-like input: real
+    # microphone speech reached 0.75 and real faces reached 0.70, while the
+    # development models cannot separate them with confidence. See
+    # docs/LIMITATIONS.md.
+    REALTIME_AUDIO_MARGIN: float = 0.20
+    REALTIME_VIDEO_MARGIN: float = 0.25
 
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     BOOTSTRAP_ADMIN_PASSWORD: str = ""

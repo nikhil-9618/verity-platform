@@ -5,7 +5,7 @@
 - A detector result is evidence for a reviewer, not proof. `GENUINE` means the model did not find manipulation signals above the validation-calibrated threshold; it does **not** prove that media is authentic or unaltered.
 - `SUSPICIOUS` means the calibrated score passed the threshold. It does not identify the attacker, the tool used or intent.
 - `INCONCLUSIVE` is a normal outcome when a score lies between thresholds, audio/video is too short, no face is detected, or too few face frames are available. It must not be shown as "safe".
-- Live labels use a wider neutral band than files. A live window or frame whose score is within `REALTIME_PROVISIONAL_MARGIN` (default 0.05) of the model threshold stays `INCONCLUSIVE`, because microphone and camera capture adds codec, lighting and room-noise differences that the file calibration corpus does not contain. File analysis is unchanged.
+- Live labels use a much wider neutral band than files. A live window or frame whose score is within the margin of the model threshold stays `INCONCLUSIVE`, because microphone and camera capture adds codec, lighting and room-noise differences that the file calibration corpus does not contain. `REALTIME_AUDIO_MARGIN` (default 0.20) and `REALTIME_VIDEO_MARGIN` (default 0.25) were set from measurements on real capture-like input: real microphone speech scored up to 0.75 against a 0.596 threshold, and real face photos scored 0.62 to 0.70 against a 0.668 threshold. Manipulated development frames scored 0.64 to 0.73, so the live video model cannot separate live real faces from edited ones. Live results are therefore mostly `INCONCLUSIVE`; use file analysis for a verdict. File analysis is unchanged.
 - Audio and video findings are separate. There is no combined or weighted fake score in the database, API, reports or UI.
 - Voice similarity, speaker recognition, face recognition and face presence are **not** identity verification. Identity status is established only by the chosen verification method (enrollment secret, one-time challenge confirmed out of band, or trusted callback attestation).
 - Communication indicators are deterministic text rules. They can miss subtle fraud and can flag legitimate urgent or confidential requests. They are not a lie detector or a probability of fraud.
@@ -29,9 +29,11 @@
 - A single suspicious frame is not proof. The verdict uses the median of face-frame scores with a minimum of 3 face frames.
 - Temporal inconsistency flags (score jump and face-box IoU) are heuristics without validated probability.
 
-### Missing models
+### Missing models and accuracy limits
 
 `rawnet2`, `efficientnet_b0` and `cnn_lstm` have no checkpoint installed. The system reports `NOT_AVAILABLE`; it never substitutes fake outputs.
+
+An accurate model needs licensed benchmark data that is not in this workspace (ASVspoof 2019/2021 and WaveFake for audio, FaceForensics++, Celeb-DF, DFDC or WildDeepfake for video). The installed audio model was trained on 12 development speakers and a few TTS voices; the installed video model was trained on one identity with synthetic edits. Retraining on the same small corpus cannot make them accurate, and the current live scores show that: real and edited live frames overlap (0.62 to 0.70 against 0.64 to 0.73). Do not present file or live results as reliable deepfake detection until a model is trained and validated on those benchmark datasets.
 
 ## Data and evaluation limits
 

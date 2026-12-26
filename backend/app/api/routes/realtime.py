@@ -158,7 +158,7 @@ async def realtime_audio(websocket: WebSocket):
         logger.error("Audio detector unavailable for realtime: %s", exc)
         await _reject(websocket, 1011, "Audio model is not available on the server.", "MODEL_UNAVAILABLE")
         return
-    processor = AudioStreamProcessor(detector, margin=settings.REALTIME_PROVISIONAL_MARGIN)
+    processor = AudioStreamProcessor(detector, margin=settings.REALTIME_AUDIO_MARGIN)
     stats: dict = {}
     try:
         stats = await serve_stream(websocket, "audio", processor, _stream_config())
@@ -190,7 +190,7 @@ async def realtime_video(websocket: WebSocket):
         detector,
         min_frames=settings.REALTIME_VIDEO_MIN_FRAMES,
         max_history=settings.REALTIME_VIDEO_MAX_HISTORY,
-        margin=settings.REALTIME_PROVISIONAL_MARGIN,
+        margin=settings.REALTIME_VIDEO_MARGIN,
     )
     stats: dict = {}
     try:
