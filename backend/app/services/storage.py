@@ -109,15 +109,85 @@ class S3Mirror:
             logger.warning("Prefix %s could not be cleared: %s", prefix, exc)
 
 
+class DatabaseMirror:
+    """Durable copy kept in the application database.
+
+    Free and needs no extra account. Uploads live in the ``storage_objects``
+    table and are written back to the local disk when a link is opened.
+    """
+
+    def __init__(self, session_factory: Any):
+        self._session_factory = session_factory
+        self._ready = False
+
+    @classmethod
+    def from_settings(cls) -> "DatabaseMirror | None":
+        if settings.STORAGE_BACKEND.strip().lower() not in ("postgres", "database"):
+            return None
+        from app.database.session import SessionLocal
+
+        return cls(SessionLocal)
+
+    def _ensure_table(self, db: Any) -> None:
+        if self._ready:
+            return
+        from app.models.entities import StorageObject
+
+        StorageObject.__table__.create(bind=db.get_bind(), checkfirst=True)
+        self._ready = True
+
+    def upload(self, local_path: Path, key: str) -> None:
+        from app.models.entities import StorageObject
+
+        data = local_path.read_bytes()
+        with self._session_factory() as db:
+            self._ensure_table(db)
+            db.merge(StorageObject(key=key, size_bytes=len(data), data=data))
+            db.commit()
+
+    def download(self, key: str, local_path: Path) -> bool:
+        from app.models.entities import StorageObject
+
+        with self._session_factory() as db:
+            self._ensure_table(db)
+            obj = db.get(StorageObject, key)
+            if obj is None:
+                return False
+            local_path.parent.mkdir(parents=True, exist_ok=True)
+            local_path.write_bytes(obj.data)
+            return True
+
+    def delete(self, key: str) -> None:
+        from app.models.entities import StorageObject
+
+        with self._session_factory() as db:
+            self._ensure_table(db)
+            db.query(StorageObject).filter(StorageObject.key == key).delete(synchronize_session=False)
+            db.commit()
+
+    def delete_prefix(self, prefix: str) -> None:
+        from app.models.entities import StorageObject
+
+        with self._session_factory() as db:
+            self._ensure_table(db)
+            db.query(StorageObject).filter(StorageObject.key.like(f"{prefix}%")).delete(synchronize_session=False)
+            db.commit()
+
+
 class StorageService:
-    def __init__(self, root: str | Path | None = None, mirror: S3Mirror | None = None, use_settings: bool = True):
+    def __init__(
+        self,
+        root: str | Path | None = None,
+        mirror: S3Mirror | DatabaseMirror | None = None,
+        use_settings: bool = True,
+    ):
         self.root = Path(root if root is not None else settings.storage_root).resolve()
         (self.root / "media").mkdir(parents=True, exist_ok=True)
         (self.root / "evidence").mkdir(parents=True, exist_ok=True)
         if mirror is not None:
-            self.mirror: S3Mirror | None = mirror
+            self.mirror: S3Mirror | DatabaseMirror | None = mirror
         elif use_settings:
-            self.mirror = S3Mirror.from_settings()
+            self.mirror = DatabaseMirror.from_settings() or S3Mirror.from_settings()
         else:
             self.mirror = None
 

@@ -6,7 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from app.services.storage import S3Mirror, StorageService
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.services.storage import DatabaseMirror, S3Mirror, StorageService
 
 
 class FakeS3:
@@ -71,6 +74,29 @@ def test_delete_file_removes_both_copies(service):
     storage.delete_file(stored.relative_path)
     assert f"media/{stored.stored_name}" not in fake.objects
     assert not storage.resolve(stored.relative_path).is_file()
+
+
+def test_database_mirror_keeps_a_copy(tmp_path: Path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'db.sqlite'}", future=True)
+    factory = sessionmaker(bind=engine, future=True)
+    storage = StorageService(root=tmp_path / "storage", mirror=DatabaseMirror(factory), use_settings=False)
+
+    stored = storage.save_stream(io.BytesIO(b"db-bytes"), "wav", 1024)
+    local = storage.resolve(stored.relative_path)
+    local.unlink()
+
+    restored = storage.path_for_read(stored.relative_path)
+    assert restored.read_bytes() == b"db-bytes"
+
+    directory, _ = storage.evidence_dir("JOB-0007")
+    (directory / "crop.png").write_bytes(b"crop")
+    assert storage.sync_evidence_dir("JOB-0007") == 1
+
+    storage.delete_evidence_dir("JOB-0007")
+    assert not directory.exists()
+    storage.delete_file(stored.relative_path)
+    local.unlink(missing_ok=True)
+    assert not storage.path_for_read(stored.relative_path).is_file()
 
 
 def test_local_backend_has_no_mirror(tmp_path: Path):

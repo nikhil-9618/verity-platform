@@ -172,18 +172,28 @@ CORS_ORIGINS=https://varity-deepfake.onrender.com
 RUN_MIGRATIONS_ON_START=false
 TASK_BACKEND=local
 INFERENCE_RUNTIME=onnx
+STORAGE_BACKEND=postgres
+```
+
+The API service has no persistent disk, so a durable copy is required in
+production. `STORAGE_BACKEND=postgres` keeps media and evidence in the
+`storage_objects` table of the existing database: free, no extra account, no
+card. A file that is missing after a deploy is restored when someone opens its
+link. The trade-off is database size, so it fits small files and demos.
+
+For bigger files, use object storage instead and remove the `postgres` line:
+
+```
 STORAGE_BACKEND=s3
 S3_ENDPOINT_URL=https://<account-id>.r2.cloudflarestorage.com
 S3_BUCKET=<bucket name>
 S3_REGION=auto
-S3_ACCESS_KEY_ID=<R2 access key id>
-S3_SECRET_ACCESS_KEY=<R2 secret access key>
+S3_ACCESS_KEY_ID=<access key id>
+S3_SECRET_ACCESS_KEY=<secret access key>
 ```
 
-The API service has no persistent disk, so `STORAGE_BACKEND=s3` is required in
-production. With it, every upload and every evidence artifact is copied to the
-bucket, and a file that is missing after a deploy is restored from the bucket
-when someone opens its link. Keep the keys only in the Render environment.
+Keep the keys only in the Render environment. Filebase and Cloudflare R2 both
+speak the S3 protocol; Filebase's free tier needs no card.
 
 The live site currently runs with `EMAIL_PROVIDER` unset (delivery disabled) and
 `REQUIRE_EMAIL_VERIFICATION=false`. Set the Resend values only when challenge

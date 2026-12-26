@@ -130,8 +130,8 @@ class Settings(BaseSettings):
     @classmethod
     def _check_storage_backend(cls, value: str) -> str:
         value = value.strip().lower()
-        if value not in ("local", "s3"):
-            raise ValueError("STORAGE_BACKEND must be local or s3")
+        if value not in ("local", "s3", "postgres", "database"):
+            raise ValueError("STORAGE_BACKEND must be local, s3 or postgres")
         return value
 
     @field_validator("TASK_BACKEND")

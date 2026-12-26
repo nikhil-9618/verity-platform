@@ -70,7 +70,11 @@ Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEAD
 - Docker Compose was not started in the development environment (Docker unavailable). The compose file validates with `docker compose config`, but a full start on a Docker host is still required.
 - TLS certificates in the demo are self-signed. Use a trusted certificate and keep `certs/server.key` secret.
 - Redis has no password in the default Compose network. It is not published to the host, but add `requirepass`/ACL and TLS for multi-host deployments.
-- The local filesystem is the working copy. With `STORAGE_BACKEND=s3` every media file and evidence artifact is also written to S3-compatible storage (Cloudflare R2), and a missing local file is restored from there on read. That keeps signed links valid when the host disk is temporary. Deletes remove both copies.
+- The local filesystem is the working copy. `STORAGE_BACKEND` picks the durable copy:
+  - `postgres` (default choice for the free live host): media and evidence are stored in the `storage_objects` table of the application database. No extra account and no card. It shares the database size limit, so it suits small files and demos.
+  - `s3`: the same files are copied to S3-compatible storage (Cloudflare R2, Filebase or another provider).
+  - `local`: disk only.
+- In both mirror modes a file that is missing after a deploy is restored from the durable copy when someone opens its link, and deletes remove both copies.
 - If the remote upload fails, the upload request fails and the local copy is removed, so a file is never accepted without its durable copy. Evidence upload failures are logged; the result stays usable from the local disk.
 - Local storage alone is a filesystem volume. Use `STORAGE_BACKEND=s3` for hosts with a temporary disk.
 - Rate limit failures fall back to in-memory limiting per process. That is acceptable for local use; in multi-worker production, alert on Redis health.
