@@ -216,7 +216,7 @@ function VideoResultView({
                 Your browser does not support video playback.
               </video>
             ) : (
-              <Alert tone="info">The media link is unavailable. Use Refresh links to request a new signed link.</Alert>
+              <Alert tone="info">The uploaded file was deleted after the analysis. The result below stays available.</Alert>
             )}
             <div className="flex flex-wrap items-center gap-2 border-y border-slate-800 py-1.5">
               <span className="font-mono text-[11px] text-slate-400">{currentTime.toFixed(2)} s</span>

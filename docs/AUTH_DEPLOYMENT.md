@@ -174,6 +174,8 @@ TASK_BACKEND=local
 INFERENCE_RUNTIME=onnx
 STORAGE_BACKEND=postgres
 STORAGE_MAX_BYTES=536870912
+# Keep no media: the upload and its evidence images go when the result is saved.
+DELETE_FILES_AFTER_ANALYSIS=true
 RUN_RETENTION_ON_START=true
 ```
 

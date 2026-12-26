@@ -44,7 +44,8 @@ def serialize_media(media: MediaFile, include_url: bool = True) -> dict[str, Any
         "expires_at": iso(media.expires_at),
     }
     if include_url:
-        payload["content_url"] = media_signed_url(media)
+        # A file removed after analysis has no path, so there is nothing to link to.
+        payload["content_url"] = media_signed_url(media) if media.storage_path else None
         payload["content_url_expires_in_seconds"] = settings.MEDIA_URL_TTL_SECONDS
     return payload
 

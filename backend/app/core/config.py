@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     # Total size of the durable copy (database or bucket). Default 512 MiB, so a
     # free database cannot fill up silently. Uploads above it are refused.
     STORAGE_MAX_BYTES: int = 512 * 1024 * 1024
+    # Keep no media: delete the uploaded file and its evidence images as soon as
+    # the analysis result is saved. The scores, findings and report stay.
+    DELETE_FILES_AFTER_ANALYSIS: bool = True
     MODEL_ARTIFACT_ROOT: str = "./ml/artifacts"
     AUDIO_MODEL_ARCH: str = "aasist"
     VIDEO_MODEL_ARCH: str = "xception"

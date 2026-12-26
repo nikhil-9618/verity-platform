@@ -183,6 +183,11 @@ def get_media_content(media_id: int, request: Request, token: str | None = None,
     media = db.get(MediaFile, media_id)
     if media is None or owner_id is None or media.owner_id != owner_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
+    if not media.storage_path:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="The uploaded file was deleted after analysis. The result stays available.",
+        )
     storage = get_storage()
     try:
         path = storage.path_for_read(media.storage_path)

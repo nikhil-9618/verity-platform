@@ -242,6 +242,29 @@ def _fail_job(job_id: int, message: str, audit_detail: dict | None = None, clean
         db.close()
 
 
+def _discard_source_files(db, job: AnalysisJob, media: MediaFile) -> None:
+    """Delete the upload and its evidence once the result is saved.
+
+    The scores, the findings and the report stay in the database. Only the
+    files go, so nothing builds up in storage.
+    """
+    storage = get_storage()
+    try:
+        storage.delete_evidence_dir(job.job_id, db)
+    except Exception:  # noqa: BLE001 - the result is already saved
+        logger.warning("Evidence for job %s was not removed", job.job_id, exc_info=True)
+    try:
+        storage.delete_file(media.storage_path, db)
+    except Exception:  # noqa: BLE001
+        logger.warning("Upload for media %s was not removed", media.id, exc_info=True)
+    media.storage_path = ""
+    # No image is left, so drop the links the UI would follow.
+    db.query(EvidenceItem).filter(
+        EvidenceItem.job_id == job.id, EvidenceItem.artifact_path.is_not(None)
+    ).update({"artifact_path": None}, synchronize_session=False)
+    db.commit()
+
+
 def process_job(job_id: int) -> None:
     """Run one queued analysis job. Safe to call from Celery, a thread or tests."""
     # Imported here so the API process does not load OpenCV/SoundFile at rest.
@@ -313,6 +336,8 @@ def process_job(job_id: int) -> None:
             },
         )
         db.commit()
+        if settings.DELETE_FILES_AFTER_ANALYSIS:
+            _discard_source_files(db, job, media)
         logger.info("Job %s completed (%s, %s)", job.job_id, job.media_type, payload["classification"])
     except (AudioDecodeError, VideoDecodeError, ModelNotAvailable, StorageError, FileNotFoundError, ValueError) as exc:
         db.rollback()

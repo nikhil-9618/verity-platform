@@ -32,6 +32,9 @@ os.environ.update(
         "EMAIL_VERIFICATION_TTL_MINUTES": "1440",
         "PASSWORD_RESET_TTL_MINUTES": "30",
         "FRONTEND_BASE_URL": "http://localhost:5173",
+        # Tests that read playback links and evidence images keep the files and
+        # turn deletion on only where it is under test.
+        "DELETE_FILES_AFTER_ANALYSIS": "false",
     }
 )
 

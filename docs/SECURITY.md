@@ -75,6 +75,7 @@ Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEAD
   - `s3`: the same files are copied to S3-compatible storage (Cloudflare R2, Filebase or another provider).
   - `local`: disk only.
 - In both mirror modes a file that is missing after a deploy is restored from the durable copy when someone opens its link, and deletes remove both copies.
+- No stored files: `DELETE_FILES_AFTER_ANALYSIS` (default on) deletes the uploaded audio or video and its evidence images as soon as the result is saved. The scores, the findings and the report stay in the database. A link to a deleted file returns 410 with a clear message.
 - Usage view: the Admin page shows durable storage used against `STORAGE_MAX_BYTES`, with a warning bar at 75% and 90%, so an admin can delete old media before uploads start to fail.
 - Size guard: `STORAGE_MAX_BYTES` (default 512 MiB) caps the total durable copy. An upload above it is refused with HTTP 507 and a message that names the used size, the limit and `STORAGE_MAX_BYTES`; the file is removed from the local disk too.
 - The retention job deletes expired media and its evidence, then removes any stored object that no media record or job refers to. It runs at startup (`RUN_RETENTION_ON_START`, default on) and through `scripts/cleanup_expired.py`, so the free database cannot fill up silently.

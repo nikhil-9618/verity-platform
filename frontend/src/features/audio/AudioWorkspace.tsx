@@ -212,7 +212,7 @@ function AudioResultView({
                   Your browser does not support audio playback.
                 </audio>
               ) : (
-                <Alert tone="info">The media link is unavailable. Use Refresh links to request a new signed link.</Alert>
+                <Alert tone="info">The uploaded file was deleted after the analysis. The result below stays available.</Alert>
               )}
               <p className="text-[11px] leading-relaxed text-slate-500">
                 Signed media links expire after {media?.content_url_expires_in_seconds ?? 300} seconds.
