@@ -163,6 +163,26 @@ export function AdminPage() {
     }
   };
 
+  const deleteUser = async (target: AdminUserRow) => {
+    if (target.id === user?.id) return;
+    const label = target.login_code ? `secret code ${target.login_code}` : `account #${target.id}`;
+    const ok = window.confirm(
+      `Delete ${label}? This erases the account, its media, analyses and reports. It cannot be undone.`,
+    );
+    if (!ok) return;
+    setBusyUser(target.id);
+    setUsersError(null);
+    try {
+      await api.delete(`/admin/users/${target.id}`);
+      await loadUsers();
+      await loadAudit();
+    } catch (err) {
+      setUsersError(errorMessage(err));
+    } finally {
+      setBusyUser(null);
+    }
+  };
+
   const revokeSessions = async (target: AdminUserRow) => {
     if (!window.confirm(`Revoke every session for ${target.email}?`)) return;
     setBusyUser(target.id);
@@ -271,7 +291,7 @@ export function AdminPage() {
             <EmptyState icon={Users} title="No accounts match" description="Change the filters and try again." />
           ) : (
             <div className="table-shell">
-              <table className="data-table min-w-[980px]">
+              <table className="data-table min-w-[1060px]">
                 <thead>
                   <tr>
                     <th>User</th>
@@ -327,6 +347,19 @@ export function AdminPage() {
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => void revokeSessions(row)}>
                             Revoke sessions
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={row.id === user?.id || busyUser === row.id}
+                            title={
+                              row.id === user?.id
+                                ? 'You cannot delete your own account'
+                                : 'Delete this account and its data'
+                            }
+                            onClick={() => void deleteUser(row)}
+                          >
+                            Delete
                           </Button>
                         </div>
                       </td>
