@@ -44,6 +44,11 @@ function cleanCode(value: string): string {
   return value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4);
 }
 
+/** Mirrors validate_password_strength in the backend. */
+function weakPassword(value: string): boolean {
+  return value.length < 12 || !/[a-z]/.test(value) || !/[A-Z]/.test(value) || !/[0-9]/.test(value);
+}
+
 export function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
@@ -206,8 +211,8 @@ export function RegisterPage() {
       setError('Choose a secret code with exactly 4 letters or numbers.');
       return;
     }
-    if (password.length <= 6) {
-      setError('The password must be longer than 6 characters.');
+    if (weakPassword(password)) {
+      setError('Use at least 12 characters with upper case, lower case and a digit.');
       return;
     }
     if (password !== confirm) {
@@ -281,15 +286,15 @@ export function RegisterPage() {
             onChange={(event) => setCode(cleanCode(event.target.value))}
           />
         </Field>
-        <Field label="Password" htmlFor="register-password" hint="More than 6 characters.">
+        <Field label="Password" htmlFor="register-password" hint="At least 12 characters with upper case, lower case and a digit.">
           <input
             id="register-password"
             type="password"
             autoComplete="new-password"
             required
-            minLength={7}
+            minLength={12}
             className="input"
-            placeholder="At least 7 characters"
+            placeholder="At least 12 characters"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />

@@ -181,7 +181,7 @@ No real benchmark datasets (ASVspoof 2019/2021, WaveFake, FaceForensics++, Celeb
 ## Security summary
 
 - Short-lived JWT access tokens (memory only in the browser) and rotating refresh tokens in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth`; refresh-token reuse detection revokes the token family.
-- Argon2id password hashing. The strong password rule (12 characters, upper case, lower case, digit) applies to password change and to the bootstrap admin; registration still accepts the 7-character minimum, which is listed as a gap in `docs/SECURITY.md`. Role changes and password changes increment `token_version` and invalidate existing sessions.
+- Argon2id password hashing. The strong password rule (12 characters, upper case, lower case, digit) applies to registration, password change and the bootstrap admin. Role changes and password changes increment `token_version` and invalidate existing sessions.
 - RBAC on every route; viewers are read-only; WebSocket upgrades are authenticated **before** any frame is accepted, and require explicit consent.
 - Upload validation by extension, MIME, magic bytes and real decoding; SHA-256 stored; files saved with random names under a private directory; path traversal protection; signed short-lived media URLs bound to the owner and resource.
 - Hash-chained audit log (`prev_hash` / `entry_hash`), ORM guards and an Alembic migration that adds database triggers blocking UPDATE/DELETE/TRUNCATE on `audit_logs`. Verification endpoint for admins.

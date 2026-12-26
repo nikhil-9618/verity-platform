@@ -40,6 +40,15 @@ def test_code_registration_validation_duplicate_and_login(client):
     short = client.post("/api/v1/auth/code-register", json={"full_name": "Short", "code": unique_code(), "password": "short"})
     assert short.status_code == 422
 
+    # The strong password rule applies to registration, as it does to a password change.
+    weak = client.post("/api/v1/auth/code-register", json={"full_name": "Weak", "code": unique_code(), "password": "abcdefg"})
+    assert weak.status_code == 422
+    assert "12 characters" in weak.json()["detail"]
+
+    no_digit = client.post("/api/v1/auth/code-register", json={"full_name": "Digits", "code": unique_code(), "password": "Abcdefghijkl"})
+    assert no_digit.status_code == 422
+    assert "digit" in no_digit.json()["detail"]
+
     bad_code = client.post("/api/v1/auth/code-register", json={"full_name": "Bad", "code": "AB", "password": PASSWORD})
     assert bad_code.status_code == 422
 

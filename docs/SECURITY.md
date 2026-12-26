@@ -3,8 +3,7 @@
 ## Authentication and sessions
 
 - Passwords are hashed with Argon2id (`time_cost=3`, `memory_cost=65536 KiB`, `parallelism=4`, 32-byte hash, 16-byte salt).
-- Strong password rule: at least 12 characters with upper case, lower case and a digit. It is enforced on password change and on the bootstrap admin.
-- The registration schema accepts any password of 7 characters or more and does not call the strong rule. This gap is listed under known gaps below.
+- Strong password rule: at least 12 characters with upper case, lower case and a digit (`validate_password_strength`). Registration, password change and the bootstrap admin all enforce it. A rejected password returns 422 with the unmet rules.
 - Login returns a short-lived JWT access token (15 minutes by default). The browser keeps it in memory only.
 - The refresh token is stored in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth` (and `Secure` in production). Refresh tokens are tracked in `refresh_tokens` by `jti`.
 - Refresh rotates the token. Reusing an already rotated/revoked refresh token is rejected and all active refresh tokens for that user are revoked.
@@ -71,7 +70,6 @@ Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEAD
 - Docker Compose was not started in the development environment (Docker unavailable). The compose file validates with `docker compose config`, but a full start on a Docker host is still required.
 - TLS certificates in the demo are self-signed. Use a trusted certificate and keep `certs/server.key` secret.
 - Redis has no password in the default Compose network. It is not published to the host, but add `requirepass`/ACL and TLS for multi-host deployments.
-- Registration does not run `validate_password_strength`, so a 7-character password without upper case or a digit is accepted. Fix: call the same check in `code_register`.
 - The live API service has no persistent disk, so uploaded media and evidence are lost on each deploy or restart.
 - Local storage is a filesystem volume. For horizontal scaling or object storage, replace `StorageService` with an S3-compatible driver while keeping the signed-token flow.
 - Rate limit failures fall back to in-memory limiting per process. That is acceptable for local use; in multi-worker production, alert on Redis health.

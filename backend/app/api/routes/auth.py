@@ -105,6 +105,9 @@ def code_check(payload: CodeCheckRequest, request: Request, db: DBSession = Depe
 def code_register(payload: CodeRegisterRequest, request: Request, response: Response, db: DBSession = Depends(get_db)):
     """Create an account with a 4-character secret code and a password. No email is used."""
     enforce_rate_limit(request, "auth", settings.AUTH_RATE_LIMIT_PER_MINUTE)
+    problems = validate_password_strength(payload.password)
+    if problems:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=" ".join(problems))
     code = _normalize_code(payload.code)
     existing = db.execute(select(User).where(User.login_code == code)).scalar_one_or_none()
     if existing is not None:
