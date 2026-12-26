@@ -45,6 +45,15 @@ class Settings(BaseSettings):
     AUTO_CREATE_TABLES: bool = True
 
     STORAGE_ROOT: str = "./storage"
+    # "local" keeps files on the disk only. "s3" mirrors every media file and
+    # evidence artifact to S3-compatible storage (Cloudflare R2), so links keep
+    # working when the host disk is temporary.
+    STORAGE_BACKEND: str = "local"  # local | s3
+    S3_ENDPOINT_URL: str = ""
+    S3_BUCKET: str = ""
+    S3_REGION: str = "auto"
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
     MODEL_ARTIFACT_ROOT: str = "./ml/artifacts"
     AUDIO_MODEL_ARCH: str = "aasist"
     VIDEO_MODEL_ARCH: str = "xception"
@@ -117,6 +126,14 @@ class Settings(BaseSettings):
             raise ValueError("EMAIL_PROVIDER must be development, resend, smtp or disabled")
         return value
 
+    @field_validator("STORAGE_BACKEND")
+    @classmethod
+    def _check_storage_backend(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in ("local", "s3"):
+            raise ValueError("STORAGE_BACKEND must be local or s3")
+        return value
+
     @field_validator("TASK_BACKEND")
     @classmethod
     def _check_task_backend(cls, value: str) -> str:
@@ -171,6 +188,14 @@ class Settings(BaseSettings):
                 raise RuntimeError("Production requires a real SECRET_KEY")
             if self.DATABASE_URL.startswith("sqlite"):
                 raise RuntimeError("Production requires PostgreSQL, not SQLite")
+            if self.STORAGE_BACKEND == "s3":
+                missing = [
+                    name
+                    for name in ("S3_ENDPOINT_URL", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY")
+                    if not getattr(self, name).strip()
+                ]
+                if missing:
+                    raise RuntimeError("STORAGE_BACKEND=s3 requires: " + ", ".join(missing))
 
 
 @lru_cache

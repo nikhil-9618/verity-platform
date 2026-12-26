@@ -70,8 +70,9 @@ Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEAD
 - Docker Compose was not started in the development environment (Docker unavailable). The compose file validates with `docker compose config`, but a full start on a Docker host is still required.
 - TLS certificates in the demo are self-signed. Use a trusted certificate and keep `certs/server.key` secret.
 - Redis has no password in the default Compose network. It is not published to the host, but add `requirepass`/ACL and TLS for multi-host deployments.
-- The live API service has no persistent disk, so uploaded media and evidence are lost on each deploy or restart.
-- Local storage is a filesystem volume. For horizontal scaling or object storage, replace `StorageService` with an S3-compatible driver while keeping the signed-token flow.
+- The local filesystem is the working copy. With `STORAGE_BACKEND=s3` every media file and evidence artifact is also written to S3-compatible storage (Cloudflare R2), and a missing local file is restored from there on read. That keeps signed links valid when the host disk is temporary. Deletes remove both copies.
+- If the remote upload fails, the upload request fails and the local copy is removed, so a file is never accepted without its durable copy. Evidence upload failures are logged; the result stays usable from the local disk.
+- Local storage alone is a filesystem volume. Use `STORAGE_BACKEND=s3` for hosts with a temporary disk.
 - Rate limit failures fall back to in-memory limiting per process. That is acceptable for local use; in multi-worker production, alert on Redis health.
 - No MFA or SSO is implemented. Email delivery is optional and is used only to send a verification challenge code; the live site runs with it disabled.
 - Trusted identity confirmation uses one-time codes and callback attestations entered by the operator; it proves control of the enrolled secret/channel only to the extent that the channel and operator are trustworthy.

@@ -25,6 +25,7 @@ torchaudio==2.5.1+cpu
 torchvision==0.20.1+cpu
 # Torch-free inference path (serves the exported ONNX graphs; fits a 512 MiB host)
 onnxruntime==1.20.1
+boto3==1.35.90
 reportlab==4.2.5
 pillow==11.1.0
 pytest==8.3.4

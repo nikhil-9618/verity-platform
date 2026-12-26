@@ -264,7 +264,7 @@ def process_job(job_id: int) -> None:
         if media is None:
             raise ValueError("Media record no longer exists")
         storage = get_storage()
-        media_path = storage.resolve(media.storage_path)
+        media_path = storage.path_for_read(media.storage_path)
         if not media_path.is_file():
             raise FileNotFoundError("Stored media file is missing")
         evidence_dir, evidence_rel = storage.evidence_dir(job.job_id)
@@ -290,6 +290,8 @@ def process_job(job_id: int) -> None:
             _persist_video(db, job, payload, evidence_rel)
         else:
             raise ValueError("Unsupported media type")
+
+        storage.sync_evidence_dir(job.job_id)
 
         job.status = "COMPLETED"
         job.completed_at = utcnow()

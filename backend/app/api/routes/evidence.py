@@ -58,7 +58,7 @@ def get_evidence_content(evidence_id: int, request: Request, token: str | None =
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This evidence item has no artifact")
     storage = get_storage()
     try:
-        path = storage.resolve(item.artifact_path)
+        path = storage.path_for_read(item.artifact_path)
     except StorageError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence artifact is unavailable") from exc
     if not path.is_file():

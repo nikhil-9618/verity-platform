@@ -181,7 +181,7 @@ def get_media_content(media_id: int, request: Request, token: str | None = None,
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
     storage = get_storage()
     try:
-        path = storage.resolve(media.storage_path)
+        path = storage.path_for_read(media.storage_path)
     except StorageError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media content is unavailable") from exc
     if not path.is_file():

@@ -172,7 +172,18 @@ CORS_ORIGINS=https://varity-deepfake.onrender.com
 RUN_MIGRATIONS_ON_START=false
 TASK_BACKEND=local
 INFERENCE_RUNTIME=onnx
+STORAGE_BACKEND=s3
+S3_ENDPOINT_URL=https://<account-id>.r2.cloudflarestorage.com
+S3_BUCKET=<bucket name>
+S3_REGION=auto
+S3_ACCESS_KEY_ID=<R2 access key id>
+S3_SECRET_ACCESS_KEY=<R2 secret access key>
 ```
+
+The API service has no persistent disk, so `STORAGE_BACKEND=s3` is required in
+production. With it, every upload and every evidence artifact is copied to the
+bucket, and a file that is missing after a deploy is restored from the bucket
+when someone opens its link. Keep the keys only in the Render environment.
 
 The live site currently runs with `EMAIL_PROVIDER` unset (delivery disabled) and
 `REQUIRE_EMAIL_VERIFICATION=false`. Set the Resend values only when challenge

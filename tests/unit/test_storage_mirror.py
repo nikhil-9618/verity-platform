@@ -1,0 +1,81 @@
+"""Remote mirror tests. No network: the S3 client is a dict-backed fake."""
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import pytest
+
+from app.services.storage import S3Mirror, StorageService
+
+
+class FakeS3:
+    def __init__(self):
+        self.objects: dict[str, bytes] = {}
+
+    def upload_file(self, filename: str, bucket: str, key: str) -> None:
+        self.objects[key] = Path(filename).read_bytes()
+
+    def download_file(self, bucket: str, key: str, filename: str) -> None:
+        data = self.objects[key]
+        Path(filename).parent.mkdir(parents=True, exist_ok=True)
+        Path(filename).write_bytes(data)
+
+    def delete_object(self, Bucket: str, Key: str) -> None:  # noqa: N803 - boto3 keyword names
+        self.objects.pop(Key, None)
+
+    def list_objects_v2(self, Bucket: str, Prefix: str, ContinuationToken: str | None = None, **_: object):  # noqa: N803
+        contents = [{"Key": key} for key in sorted(self.objects) if key.startswith(Prefix)]
+        return {"Contents": contents, "IsTruncated": False}
+
+
+@pytest.fixture()
+def service(tmp_path: Path) -> tuple[StorageService, FakeS3]:
+    fake = FakeS3()
+    return StorageService(root=tmp_path / "storage", mirror=S3Mirror(fake, "bucket"), use_settings=False), fake
+
+
+def test_upload_is_mirrored_and_lost_file_is_restored(service):
+    storage, fake = service
+    stored = storage.save_stream(io.BytesIO(b"media-bytes"), "wav", 1024)
+    assert fake.objects[f"media/{stored.stored_name}"] == b"media-bytes"
+
+    local = storage.resolve(stored.relative_path)
+    local.unlink()
+    assert not local.is_file()
+
+    restored = storage.path_for_read(stored.relative_path)
+    assert restored.is_file()
+    assert restored.read_bytes() == b"media-bytes"
+
+
+def test_evidence_directory_is_synced_and_deleted(service):
+    storage, fake = service
+    directory, _ = storage.evidence_dir("JOB-0042")
+    (directory / "frame.png").write_bytes(b"png")
+    (directory / "nested").mkdir()
+    (directory / "nested" / "crop.png").write_bytes(b"crop")
+
+    assert storage.sync_evidence_dir("JOB-0042") == 2
+    assert "evidence/JOB-0042/frame.png" in fake.objects
+    assert "evidence/JOB-0042/nested/crop.png" in fake.objects
+
+    storage.delete_evidence_dir("JOB-0042")
+    assert not any(key.startswith("evidence/JOB-0042/") for key in fake.objects)
+    assert not directory.exists()
+
+
+def test_delete_file_removes_both_copies(service):
+    storage, fake = service
+    stored = storage.save_stream(io.BytesIO(b"x"), "mp4", 1024)
+    storage.delete_file(stored.relative_path)
+    assert f"media/{stored.stored_name}" not in fake.objects
+    assert not storage.resolve(stored.relative_path).is_file()
+
+
+def test_local_backend_has_no_mirror(tmp_path: Path):
+    storage = StorageService(root=tmp_path / "storage", use_settings=False)
+    assert storage.mirror is None
+    stored = storage.save_stream(io.BytesIO(b"x"), "wav", 1024)
+    assert storage.path_for_read(stored.relative_path).is_file()
+    storage.delete_evidence_dir("JOB-0001")
