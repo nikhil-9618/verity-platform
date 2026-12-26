@@ -41,8 +41,8 @@ def expire_old_media(db: DBSession | None = None) -> int:
                     media.owner_id,
                     {"job_id": job.job_id, "original_filename": media.original_filename},
                 )
-                storage.delete_evidence_dir(job.job_id)
-            storage.delete_file(media.storage_path)
+                storage.delete_evidence_dir(job.job_id, db)
+            storage.delete_file(media.storage_path, db)
             db.delete(media)
             removed += 1
 

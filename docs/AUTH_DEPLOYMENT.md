@@ -120,7 +120,7 @@ not drop tables and does not touch media files.
 | POST | `/api/v1/admin/users/{id}/revoke-sessions` | Revoke one user's sessions. |
 | GET | `/api/v1/admin/audit` | Adds actor, action, prefix, resource and date filters. |
 | DELETE | `/api/v1/admin/users/{id}` | Erases a non-admin user's media, jobs, reports and verification data. The account row is anonymized and hidden so the audit chain stays valid. |
-| GET | `/api/v1/admin/status` | Safe deployment diagnostics, no secrets. |
+| GET | `/api/v1/admin/status` | Safe deployment diagnostics, no secrets. Includes durable storage usage: backend, used bytes, limit, percent and stored object count. |
 
 `/api/v1/health` now reports database state, dialect, email provider and whether
 real delivery is configured.

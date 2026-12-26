@@ -30,7 +30,7 @@ from app.schemas.account import AccountActiveRequest
 from app.schemas.auth import RoleUpdateRequest
 from app.services.audit import serialize_audit, verify_audit_chain, write_audit
 from app.services.mailer import provider_status
-from app.services.storage import get_storage
+from app.services.storage import DatabaseMirror, S3Mirror, get_storage
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 logger = logging.getLogger(__name__)
@@ -206,12 +206,12 @@ def delete_user(user_id: int, request: Request, admin: User = Depends(require_ad
     storage = get_storage()
     for job in job_rows:
         try:
-            storage.delete_evidence_dir(job.job_id)
+            storage.delete_evidence_dir(job.job_id, db)
         except Exception:  # noqa: BLE001 - cleanup must not block deletion
             logger.warning("Evidence cleanup failed for job %s", job.job_id)
     for media in media_rows:
         try:
-            storage.delete_file(media.storage_path)
+            storage.delete_file(media.storage_path, db)
         except Exception:  # noqa: BLE001
             logger.warning("Media cleanup failed for media %s", media.id)
 
@@ -315,11 +315,43 @@ def recent_audit(
     return {"items": [serialize_audit(e) for e in entries], "count": len(entries), "total": total, "actions": actions}
 
 
+def _storage_status() -> dict:
+    """Report durable-storage usage so an admin can see when to delete media."""
+    limit = int(settings.STORAGE_MAX_BYTES)
+    backend = settings.STORAGE_BACKEND.strip().lower()
+    used: int | None = None
+    objects: int | None = None
+    mirror = get_storage().mirror
+    try:
+        if isinstance(mirror, DatabaseMirror):
+            backend = "database"
+            used = mirror.usage_bytes()
+            objects = mirror.object_count()
+        elif isinstance(mirror, S3Mirror):
+            backend = "s3"
+    except Exception:  # noqa: BLE001 - usage must never break the status page
+        logger.warning("Storage usage could not be read", exc_info=True)
+        used = None
+        objects = None
+    percent = None
+    if used is not None and limit > 0:
+        percent = round(min(used / limit, 1.0) * 100, 1)
+    return {
+        "backend": backend,
+        "durable": used is not None,
+        "used_bytes": used,
+        "limit_bytes": limit,
+        "used_percent": percent,
+        "objects": objects,
+    }
+
+
 @router.get("/status")
 def admin_status(admin: User = Depends(require_admin), db: DBSession = Depends(get_db)):
     """Safe deployment diagnostics. No secrets, tokens or credentials."""
     dialect = db.bind.dialect.name if db.bind is not None else "unknown"
     return {
+        "storage": _storage_status(),
         "database": {
             "dialect": dialect,
             "persistent": dialect == "postgresql",

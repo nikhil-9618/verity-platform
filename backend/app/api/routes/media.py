@@ -42,8 +42,8 @@ def _cleanup_media_files(db: DBSession, media: MediaFile) -> None:
     storage = get_storage()
     jobs = db.execute(select(AnalysisJob).where(AnalysisJob.media_id == media.id)).scalars().all()
     for job in jobs:
-        storage.delete_evidence_dir(job.job_id)
-    storage.delete_file(media.storage_path)
+        storage.delete_evidence_dir(job.job_id, db)
+    storage.delete_file(media.storage_path, db)
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)

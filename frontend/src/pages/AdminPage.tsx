@@ -4,7 +4,7 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, LoadingPanel
 import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../services/api';
 import type { AuditEntry } from '../types';
-import { formatDateTime, prettyLabel } from '../utils/format';
+import { formatBytes, formatDateTime, prettyLabel } from '../utils/format';
 
 interface AdminUserRow {
   id: number;
@@ -24,8 +24,18 @@ interface ChainResult {
   first_invalid_id: number | null;
 }
 
+interface StorageStatus {
+  backend: string;
+  durable: boolean;
+  used_bytes: number | null;
+  limit_bytes: number;
+  used_percent: number | null;
+  objects: number | null;
+}
+
 interface AdminStatus {
   database: { dialect: string; persistent: boolean; url_scheme: string };
+  storage?: StorageStatus;
   environment: string;
   email: { provider: string; configured: boolean; produces_real_delivery: boolean };
   email_verification_required: boolean;
@@ -64,6 +74,7 @@ export function AdminPage() {
   const [chain, setChain] = useState<ChainResult | null>(null);
   const [chainBusy, setChainBusy] = useState(false);
   const [status, setStatus] = useState<AdminStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
 
   const loadUsers = useCallback(async () => {
     if (!isAdmin) return;
@@ -117,13 +128,21 @@ export function AdminPage() {
     void loadAudit();
   }, [loadAudit]);
 
-  useEffect(() => {
+  const loadStatus = useCallback(async () => {
     if (!isAdmin) return;
-    api
-      .get<AdminStatus>('/admin/status')
-      .then(setStatus)
-      .catch(() => setStatus(null));
+    setStatusLoading(true);
+    try {
+      setStatus(await api.get<AdminStatus>('/admin/status'));
+    } catch {
+      setStatus(null);
+    } finally {
+      setStatusLoading(false);
+    }
   }, [isAdmin]);
+
+  useEffect(() => {
+    void loadStatus();
+  }, [loadStatus]);
 
   if (!isAdmin) {
     return (
@@ -250,6 +269,72 @@ export function AdminPage() {
               <p className="mt-1 text-slate-200">{status.bootstrap_admin_configured ? 'Configured' : 'Not configured'}</p>
               <p className="text-slate-500">Created once at startup</p>
             </div>
+          </div>
+        </Card>
+      )}
+
+      {status?.storage && (
+        <Card>
+          <CardHeader
+            kicker="Storage"
+            title="Durable storage"
+            icon={Database}
+            description="How much of the free database the saved media and evidence copies use."
+            actions={
+              <Button size="sm" variant="secondary" icon={RefreshCw} loading={statusLoading} onClick={() => void loadStatus()}>
+                Refresh
+              </Button>
+            }
+          />
+          <div className="space-y-3 p-5">
+            {status.storage.used_bytes == null ? (
+              <Alert tone="info" title="No durable copy in use">
+                The backend is <span className="font-mono">{status.storage.backend}</span>. Media and evidence live on the
+                host disk only, so nothing counts against the free database.
+              </Alert>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-lg text-slate-100">
+                    {formatBytes(status.storage.used_bytes)}{' '}
+                    <span className="text-xs text-slate-400">of {formatBytes(status.storage.limit_bytes)} used</span>
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    {status.storage.used_percent == null ? '—' : `${status.storage.used_percent}%`}
+                    {status.storage.objects != null && ` · ${status.storage.objects} stored objects`}
+                  </p>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={`h-full rounded-full ${
+                      (status.storage.used_percent ?? 0) >= 90
+                        ? 'bg-rose-500'
+                        : (status.storage.used_percent ?? 0) >= 75
+                          ? 'bg-amber-400'
+                          : 'bg-emerald-400'
+                    }`}
+                    style={{ width: `${Math.min(status.storage.used_percent ?? 0, 100)}%` }}
+                    role="progressbar"
+                    aria-valuenow={status.storage.used_percent ?? 0}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Durable storage used"
+                  />
+                </div>
+                {(status.storage.used_percent ?? 0) >= 75 ? (
+                  <Alert tone={(status.storage.used_percent ?? 0) >= 90 ? 'danger' : 'warning'} title="Delete old media">
+                    Storage is at {status.storage.used_percent}%. When it reaches the limit, new uploads stop with error
+                    507. Delete media you no longer need, or the retention cleanup removes expired media at the next
+                    start.
+                  </Alert>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    New uploads stop with error 507 when the limit is reached. Retention cleanup removes expired media at
+                    each API start.
+                  </p>
+                )}
+              </>
+            )}
           </div>
         </Card>
       )}

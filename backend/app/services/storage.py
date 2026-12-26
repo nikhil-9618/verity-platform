@@ -90,13 +90,13 @@ class S3Mirror:
             local_path.unlink(missing_ok=True)
             return False
 
-    def delete(self, key: str) -> None:
+    def delete(self, key: str, db: Any | None = None) -> None:
         try:
             self._client.delete_object(Bucket=self._bucket, Key=key)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Object %s could not be deleted: %s", key, exc)
 
-    def delete_prefix(self, prefix: str) -> None:
+    def delete_prefix(self, prefix: str, db: Any | None = None) -> None:
         try:
             token: str | None = None
             while True:
@@ -158,6 +158,15 @@ class DatabaseMirror:
         with self._session_factory() as db:
             self._ensure_table(db)
             return int(db.query(func.coalesce(func.sum(StorageObject.size_bytes), 0)).scalar() or 0)
+
+    def object_count(self) -> int:
+        from sqlalchemy import func
+
+        from app.models.entities import StorageObject
+
+        with self._session_factory() as db:
+            self._ensure_table(db)
+            return int(db.query(func.count(StorageObject.key)).scalar() or 0)
 
     def _ensure_room(self, db: Any, key: str, incoming: int) -> None:
         from sqlalchemy import func
@@ -224,21 +233,33 @@ class DatabaseMirror:
             local_path.write_bytes(obj.data)
             return True
 
-    def delete(self, key: str) -> None:
+    def delete(self, key: str, db: Any | None = None) -> None:
         from app.models.entities import StorageObject
 
-        with self._session_factory() as db:
+        if db is not None:
+            # Reuse the caller's transaction: a second connection would block
+            # on SQLite while the caller still holds the write lock.
             self._ensure_table(db)
             db.query(StorageObject).filter(StorageObject.key == key).delete(synchronize_session=False)
-            db.commit()
+            db.flush()
+            return
+        with self._session_factory() as session:
+            self._ensure_table(session)
+            session.query(StorageObject).filter(StorageObject.key == key).delete(synchronize_session=False)
+            session.commit()
 
-    def delete_prefix(self, prefix: str) -> None:
+    def delete_prefix(self, prefix: str, db: Any | None = None) -> None:
         from app.models.entities import StorageObject
 
-        with self._session_factory() as db:
+        if db is not None:
             self._ensure_table(db)
             db.query(StorageObject).filter(StorageObject.key.like(f"{prefix}%")).delete(synchronize_session=False)
-            db.commit()
+            db.flush()
+            return
+        with self._session_factory() as session:
+            self._ensure_table(session)
+            session.query(StorageObject).filter(StorageObject.key.like(f"{prefix}%")).delete(synchronize_session=False)
+            session.commit()
 
 
 class StorageService:
@@ -347,7 +368,7 @@ class StorageService:
                 logger.warning("Evidence %s was not uploaded: %s", key, exc)
         return uploaded
 
-    def delete_file(self, relative_path: str | None) -> None:
+    def delete_file(self, relative_path: str | None, db: Any | None = None) -> None:
         if not relative_path:
             return
         try:
@@ -355,17 +376,17 @@ class StorageService:
             if target.is_file():
                 target.unlink()
             if self.mirror is not None:
-                self.mirror.delete(self.key_for(relative_path))
+                self.mirror.delete(self.key_for(relative_path), db)
         except StorageError:
             return
 
-    def delete_evidence_dir(self, job_ref: str) -> None:
+    def delete_evidence_dir(self, job_ref: str, db: Any | None = None) -> None:
         try:
             target = self.resolve(f"evidence/{job_ref}")
             if target.is_dir():
                 shutil.rmtree(target)
             if self.mirror is not None:
-                self.mirror.delete_prefix(f"evidence/{job_ref}/")
+                self.mirror.delete_prefix(f"evidence/{job_ref}/", db)
         except StorageError:
             return
 
