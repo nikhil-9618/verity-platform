@@ -250,11 +250,11 @@ def _discard_source_files(db, job: AnalysisJob, media: MediaFile) -> None:
     """
     storage = get_storage()
     try:
-        storage.delete_evidence_dir(job.job_id, db)
+        storage.delete_evidence_dir(job.job_id)
     except Exception:  # noqa: BLE001 - the result is already saved
         logger.warning("Evidence for job %s was not removed", job.job_id, exc_info=True)
     try:
-        storage.delete_file(media.storage_path, db)
+        storage.delete_file(media.storage_path)
     except Exception:  # noqa: BLE001
         logger.warning("Upload for media %s was not removed", media.id, exc_info=True)
     media.storage_path = ""

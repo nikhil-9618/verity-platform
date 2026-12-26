@@ -426,19 +426,3 @@ def _block_audit_update(_mapper, _connection, _target):  # pragma: no cover - gu
 @event.listens_for(AuditLog, "before_delete")
 def _block_audit_delete(_mapper, _connection, _target):  # pragma: no cover - guard
     raise ValueError("Audit log entries are append-only and cannot be deleted")
-
-
-class StorageObject(Base):
-    """Durable copy of a media file or evidence artifact.
-
-    Used when the host disk is temporary and no object-storage account is set
-    up. Small files live in the database and are restored on read.
-    """
-
-    __tablename__ = "storage_objects"
-
-    key = Column(String(512), primary_key=True)
-    size_bytes = Column(Integer, nullable=False, default=0)
-    sha256 = Column(String(64), nullable=True)
-    data = Column(LargeBinary, nullable=False)
-    created_at = _ts("created_at", nullable=False)

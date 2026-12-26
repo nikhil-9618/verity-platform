@@ -41,20 +41,10 @@ def expire_old_media(db: DBSession | None = None) -> int:
                     media.owner_id,
                     {"job_id": job.job_id, "original_filename": media.original_filename},
                 )
-                storage.delete_evidence_dir(job.job_id, db)
-            storage.delete_file(media.storage_path, db)
+                storage.delete_evidence_dir(job.job_id)
+            storage.delete_file(media.storage_path)
             db.delete(media)
             removed += 1
-
-        # Drop durable copies that no media record or job refers to, so the
-        # storage_objects table cannot hold files after their records are gone.
-        db.flush()
-        media_keys = set(db.execute(select(MediaFile.storage_path)).scalars().all())
-        job_ids = db.execute(select(AnalysisJob.id)).scalars().all()
-        evidence_prefixes = [f"evidence/JOB-{job_pk:04d}/" for job_pk in job_ids]
-        pruned = storage.prune_orphans(media_keys, evidence_prefixes, db)
-        if pruned:
-            logger.info("Retention removed %s stored objects with no record", pruned)
 
         if owns_session:
             db.commit()

@@ -46,17 +46,14 @@ class Settings(BaseSettings):
 
     STORAGE_ROOT: str = "./storage"
     # "local" keeps files on the disk only. "s3" mirrors every media file and
-    # evidence artifact to S3-compatible storage (Cloudflare R2), so links keep
-    # working when the host disk is temporary.
+    # evidence artifact to S3-compatible storage (Cloudflare R2). Files are
+    # deleted after each analysis by default, so this is rarely needed.
     STORAGE_BACKEND: str = "local"  # local | s3
     S3_ENDPOINT_URL: str = ""
     S3_BUCKET: str = ""
     S3_REGION: str = "auto"
     S3_ACCESS_KEY_ID: str = ""
     S3_SECRET_ACCESS_KEY: str = ""
-    # Total size of the durable copy (database or bucket). Default 512 MiB, so a
-    # free database cannot fill up silently. Uploads above it are refused.
-    STORAGE_MAX_BYTES: int = 512 * 1024 * 1024
     # Keep no media: delete the uploaded file and its evidence images as soon as
     # the analysis result is saved. The scores, findings and report stay.
     DELETE_FILES_AFTER_ANALYSIS: bool = True
@@ -139,8 +136,8 @@ class Settings(BaseSettings):
     @classmethod
     def _check_storage_backend(cls, value: str) -> str:
         value = value.strip().lower()
-        if value not in ("local", "s3", "postgres", "database"):
-            raise ValueError("STORAGE_BACKEND must be local, s3 or postgres")
+        if value not in ("local", "s3"):
+            raise ValueError("STORAGE_BACKEND must be local or s3")
         return value
 
     @field_validator("TASK_BACKEND")

@@ -26,7 +26,7 @@ from app.services.media_validation import (
     validate_signature,
 )
 from app.services.result_serializer import serialize_media
-from app.services.storage import FileTooLarge, StorageError, StorageFull, get_storage
+from app.services.storage import FileTooLarge, StorageError, get_storage
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -42,8 +42,8 @@ def _cleanup_media_files(db: DBSession, media: MediaFile) -> None:
     storage = get_storage()
     jobs = db.execute(select(AnalysisJob).where(AnalysisJob.media_id == media.id)).scalars().all()
     for job in jobs:
-        storage.delete_evidence_dir(job.job_id, db)
-    storage.delete_file(media.storage_path, db)
+        storage.delete_evidence_dir(job.job_id)
+    storage.delete_file(media.storage_path)
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
@@ -127,10 +127,6 @@ def upload_media(
         if stored is not None:
             storage.delete_file(stored.relative_path)
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Upload exceeds the configured size limit") from exc
-    except StorageFull as exc:
-        if stored is not None:
-            storage.delete_file(stored.relative_path)
-        raise HTTPException(status_code=507, detail=str(exc)) from exc
     except (MediaValidationError, StorageError, ValueError) as exc:
         if stored is not None:
             storage.delete_file(stored.relative_path)

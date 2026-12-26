@@ -29,10 +29,6 @@ class FileTooLarge(StorageError):
     pass
 
 
-class StorageFull(StorageError):
-    pass
-
-
 @dataclass
 class StoredFile:
     stored_name: str
@@ -90,13 +86,13 @@ class S3Mirror:
             local_path.unlink(missing_ok=True)
             return False
 
-    def delete(self, key: str, db: Any | None = None) -> None:
+    def delete(self, key: str) -> None:
         try:
             self._client.delete_object(Bucket=self._bucket, Key=key)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Object %s could not be deleted: %s", key, exc)
 
-    def delete_prefix(self, prefix: str, db: Any | None = None) -> None:
+    def delete_prefix(self, prefix: str) -> None:
         try:
             token: str | None = None
             while True:
@@ -113,169 +109,20 @@ class S3Mirror:
             logger.warning("Prefix %s could not be cleared: %s", prefix, exc)
 
 
-def _format_size(value: int) -> str:
-    value = max(0, int(value))
-    if value >= 1024 * 1024:
-        return f"{value / (1024 * 1024):.1f} MiB"
-    if value >= 1024:
-        return f"{value / 1024:.1f} KiB"
-    return f"{value} bytes"
-
-
-class DatabaseMirror:
-    """Durable copy kept in the application database.
-
-    Free and needs no extra account. Uploads live in the ``storage_objects``
-    table and are written back to the local disk when a link is opened.
-    """
-
-    def __init__(self, session_factory: Any, limit_bytes: int | None = None):
-        self._session_factory = session_factory
-        self._ready = False
-        self.limit_bytes = int(limit_bytes if limit_bytes is not None else settings.STORAGE_MAX_BYTES)
-
-    @classmethod
-    def from_settings(cls) -> "DatabaseMirror | None":
-        if settings.STORAGE_BACKEND.strip().lower() not in ("postgres", "database"):
-            return None
-        from app.database.session import SessionLocal
-
-        return cls(SessionLocal)
-
-    def _ensure_table(self, db: Any) -> None:
-        if self._ready:
-            return
-        from app.models.entities import StorageObject
-
-        StorageObject.__table__.create(bind=db.get_bind(), checkfirst=True)
-        self._ready = True
-
-    def usage_bytes(self) -> int:
-        from sqlalchemy import func
-
-        from app.models.entities import StorageObject
-
-        with self._session_factory() as db:
-            self._ensure_table(db)
-            return int(db.query(func.coalesce(func.sum(StorageObject.size_bytes), 0)).scalar() or 0)
-
-    def object_count(self) -> int:
-        from sqlalchemy import func
-
-        from app.models.entities import StorageObject
-
-        with self._session_factory() as db:
-            self._ensure_table(db)
-            return int(db.query(func.count(StorageObject.key)).scalar() or 0)
-
-    def _ensure_room(self, db: Any, key: str, incoming: int) -> None:
-        from sqlalchemy import func
-
-        from app.models.entities import StorageObject
-
-        used = int(db.query(func.coalesce(func.sum(StorageObject.size_bytes), 0)).scalar() or 0)
-        previous = db.get(StorageObject, key)
-        if previous is not None:
-            used -= int(previous.size_bytes or 0)
-        limit = self.limit_bytes
-        if limit > 0 and used + incoming > limit:
-            raise StorageFull(
-                f"Durable storage is full: {_format_size(used)} of {_format_size(limit)} used, and this file "
-                f"needs {_format_size(incoming)}. Delete old media or raise STORAGE_MAX_BYTES."
-            )
-
-    def upload(self, local_path: Path, key: str) -> None:
-        from app.models.entities import StorageObject
-
-        data = local_path.read_bytes()
-        with self._session_factory() as db:
-            self._ensure_table(db)
-            self._ensure_room(db, key, len(data))
-            db.merge(StorageObject(key=key, size_bytes=len(data), data=data))
-            db.commit()
-
-    def prune(self, media_keys: set[str], evidence_prefixes: list[str], db: Any | None = None) -> int:
-        """Delete stored keys that no media record or job refers to anymore."""
-        from app.models.entities import StorageObject
-
-        removed = 0
-        owns_session = db is None
-        session = db or self._session_factory()
-        try:
-            self._ensure_table(session)
-            keys = session.query(StorageObject.key).all()
-            for (key,) in keys:
-                if key.startswith("media/"):
-                    orphan = key not in media_keys
-                elif key.startswith("evidence/"):
-                    orphan = not any(key.startswith(prefix) for prefix in evidence_prefixes)
-                else:
-                    orphan = False
-                if orphan:
-                    session.query(StorageObject).filter(StorageObject.key == key).delete(synchronize_session=False)
-                    removed += 1
-            if removed and owns_session:
-                session.commit()
-        finally:
-            if owns_session:
-                session.close()
-        return removed
-
-    def download(self, key: str, local_path: Path) -> bool:
-        from app.models.entities import StorageObject
-
-        with self._session_factory() as db:
-            self._ensure_table(db)
-            obj = db.get(StorageObject, key)
-            if obj is None:
-                return False
-            local_path.parent.mkdir(parents=True, exist_ok=True)
-            local_path.write_bytes(obj.data)
-            return True
-
-    def delete(self, key: str, db: Any | None = None) -> None:
-        from app.models.entities import StorageObject
-
-        if db is not None:
-            # Reuse the caller's transaction: a second connection would block
-            # on SQLite while the caller still holds the write lock.
-            self._ensure_table(db)
-            db.query(StorageObject).filter(StorageObject.key == key).delete(synchronize_session=False)
-            db.flush()
-            return
-        with self._session_factory() as session:
-            self._ensure_table(session)
-            session.query(StorageObject).filter(StorageObject.key == key).delete(synchronize_session=False)
-            session.commit()
-
-    def delete_prefix(self, prefix: str, db: Any | None = None) -> None:
-        from app.models.entities import StorageObject
-
-        if db is not None:
-            self._ensure_table(db)
-            db.query(StorageObject).filter(StorageObject.key.like(f"{prefix}%")).delete(synchronize_session=False)
-            db.flush()
-            return
-        with self._session_factory() as session:
-            self._ensure_table(session)
-            session.query(StorageObject).filter(StorageObject.key.like(f"{prefix}%")).delete(synchronize_session=False)
-            session.commit()
-
-
 class StorageService:
     def __init__(
         self,
         root: str | Path | None = None,
-        mirror: S3Mirror | DatabaseMirror | None = None,
+        mirror: S3Mirror | None = None,
         use_settings: bool = True,
     ):
         self.root = Path(root if root is not None else settings.storage_root).resolve()
         (self.root / "media").mkdir(parents=True, exist_ok=True)
         (self.root / "evidence").mkdir(parents=True, exist_ok=True)
         if mirror is not None:
-            self.mirror: S3Mirror | DatabaseMirror | None = mirror
+            self.mirror: S3Mirror | None = mirror
         elif use_settings:
-            self.mirror = DatabaseMirror.from_settings() or S3Mirror.from_settings()
+            self.mirror = S3Mirror.from_settings()
         else:
             self.mirror = None
 
@@ -332,9 +179,6 @@ class StorageService:
         if self.mirror is not None:
             try:
                 self.mirror.upload(target, self.key_for(relative_path))
-            except StorageFull:
-                target.unlink(missing_ok=True)
-                raise
             except Exception as exc:  # noqa: BLE001 - fail loudly: the durable copy is the point
                 target.unlink(missing_ok=True)
                 raise StorageError(f"Remote storage rejected the file: {exc}") from exc
@@ -368,7 +212,7 @@ class StorageService:
                 logger.warning("Evidence %s was not uploaded: %s", key, exc)
         return uploaded
 
-    def delete_file(self, relative_path: str | None, db: Any | None = None) -> None:
+    def delete_file(self, relative_path: str | None) -> None:
         if not relative_path:
             return
         try:
@@ -376,26 +220,19 @@ class StorageService:
             if target.is_file():
                 target.unlink()
             if self.mirror is not None:
-                self.mirror.delete(self.key_for(relative_path), db)
+                self.mirror.delete(self.key_for(relative_path))
         except StorageError:
             return
 
-    def delete_evidence_dir(self, job_ref: str, db: Any | None = None) -> None:
+    def delete_evidence_dir(self, job_ref: str) -> None:
         try:
             target = self.resolve(f"evidence/{job_ref}")
             if target.is_dir():
                 shutil.rmtree(target)
             if self.mirror is not None:
-                self.mirror.delete_prefix(f"evidence/{job_ref}/", db)
+                self.mirror.delete_prefix(f"evidence/{job_ref}/")
         except StorageError:
             return
-
-
-    def prune_orphans(self, media_keys: set[str], evidence_prefixes: list[str], db: Any | None = None) -> int:
-        prune = getattr(self.mirror, "prune", None)
-        if prune is None:
-            return 0
-        return int(prune(media_keys, evidence_prefixes, db))
 
 
 def get_storage() -> StorageService:

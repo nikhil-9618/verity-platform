@@ -70,17 +70,10 @@ Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEAD
 - Docker Compose was not started in the development environment (Docker unavailable). The compose file validates with `docker compose config`, but a full start on a Docker host is still required.
 - TLS certificates in the demo are self-signed. Use a trusted certificate and keep `certs/server.key` secret.
 - Redis has no password in the default Compose network. It is not published to the host, but add `requirepass`/ACL and TLS for multi-host deployments.
-- The local filesystem is the working copy. `STORAGE_BACKEND` picks the durable copy:
-  - `postgres` (default choice for the free live host): media and evidence are stored in the `storage_objects` table of the application database. No extra account and no card. It shares the database size limit, so it suits small files and demos.
-  - `s3`: the same files are copied to S3-compatible storage (Cloudflare R2, Filebase or another provider).
-  - `local`: disk only.
-- In both mirror modes a file that is missing after a deploy is restored from the durable copy when someone opens its link, and deletes remove both copies.
 - No stored files: `DELETE_FILES_AFTER_ANALYSIS` (default on) deletes the uploaded audio or video and its evidence images as soon as the result is saved. The scores, the findings and the report stay in the database. A link to a deleted file returns 410 with a clear message.
-- Usage view: the Admin page shows durable storage used against `STORAGE_MAX_BYTES`, with a warning bar at 75% and 90%, so an admin can delete old media before uploads start to fail.
-- Size guard: `STORAGE_MAX_BYTES` (default 512 MiB) caps the total durable copy. An upload above it is refused with HTTP 507 and a message that names the used size, the limit and `STORAGE_MAX_BYTES`; the file is removed from the local disk too.
-- The retention job deletes expired media and its evidence, then removes any stored object that no media record or job refers to. It runs at startup (`RUN_RETENTION_ON_START`, default on) and through `scripts/cleanup_expired.py`, so the free database cannot fill up silently.
-- If the remote upload fails, the upload request fails and the local copy is removed, so a file is never accepted without its durable copy. Evidence upload failures are logged; the result stays usable from the local disk.
-- Local storage alone is a filesystem volume. Use `STORAGE_BACKEND=s3` for hosts with a temporary disk.
+- `STORAGE_BACKEND=local` (the default) keeps files on the disk only, and only until the analysis ends. `s3` copies the same files to S3-compatible storage (Cloudflare R2, Filebase or another provider) while the analysis runs. A file that is missing after a deploy is restored from that copy when someone opens its link.
+- The retention job deletes expired media records and their evidence. It runs at startup (`RUN_RETENTION_ON_START`, default on) and through `scripts/cleanup_expired.py`.
+- If an S3 upload fails, the upload request fails and the local copy is removed, so a file is never accepted without its copy. Evidence upload failures are logged; the result stays usable from the local disk.
 - Rate limit failures fall back to in-memory limiting per process. That is acceptable for local use; in multi-worker production, alert on Redis health.
 - No MFA or SSO is implemented. Email delivery is optional and is used only to send a verification challenge code; the live site runs with it disabled.
 - Trusted identity confirmation uses one-time codes and callback attestations entered by the operator; it proves control of the enrolled secret/channel only to the extent that the channel and operator are trustworthy.

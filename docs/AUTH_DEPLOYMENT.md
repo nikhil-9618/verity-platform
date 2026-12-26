@@ -172,25 +172,22 @@ CORS_ORIGINS=https://varity-deepfake.onrender.com
 RUN_MIGRATIONS_ON_START=false
 TASK_BACKEND=local
 INFERENCE_RUNTIME=onnx
-STORAGE_BACKEND=postgres
-STORAGE_MAX_BYTES=536870912
+STORAGE_BACKEND=local
 # Keep no media: the upload and its evidence images go when the result is saved.
 DELETE_FILES_AFTER_ANALYSIS=true
 RUN_RETENTION_ON_START=true
 ```
 
-`STORAGE_MAX_BYTES` caps the durable copy (512 MiB by default). An upload above it
-returns 507 with a clear message. `RUN_RETENTION_ON_START` runs the retention
-cleanup at startup; it removes expired media, their evidence files, and stored
-objects that no media record or job refers to anymore.
+The app keeps no media. `DELETE_FILES_AFTER_ANALYSIS=true` (the default) deletes
+the uploaded file and its evidence images as soon as the result is saved. The
+scores, the findings and the report stay in the database, so the free database
+does not fill with files. A link to a deleted file returns 410.
 
-The API service has no persistent disk, so a durable copy is required in
-production. `STORAGE_BACKEND=postgres` keeps media and evidence in the
-`storage_objects` table of the existing database: free, no extra account, no
-card. A file that is missing after a deploy is restored when someone opens its
-link. The trade-off is database size, so it fits small files and demos.
+`STORAGE_BACKEND=local` needs no extra account. The API service has no permanent
+disk, so a file lives only from the upload until the analysis ends. That is
+enough because the file is not needed after that.
 
-For bigger files, use object storage instead and remove the `postgres` line:
+To keep a copy in object storage while the analysis runs, use S3 instead:
 
 ```
 STORAGE_BACKEND=s3
