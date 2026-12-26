@@ -113,6 +113,15 @@ class S3Mirror:
             logger.warning("Prefix %s could not be cleared: %s", prefix, exc)
 
 
+def _format_size(value: int) -> str:
+    value = max(0, int(value))
+    if value >= 1024 * 1024:
+        return f"{value / (1024 * 1024):.1f} MiB"
+    if value >= 1024:
+        return f"{value / 1024:.1f} KiB"
+    return f"{value} bytes"
+
+
 class DatabaseMirror:
     """Durable copy kept in the application database.
 
@@ -161,10 +170,9 @@ class DatabaseMirror:
             used -= int(previous.size_bytes or 0)
         limit = self.limit_bytes
         if limit > 0 and used + incoming > limit:
-            mib = 1024 * 1024
             raise StorageFull(
-                f"Durable storage is full: {used // mib} MiB of {limit // mib} MiB used, and this file needs "
-                f"{(incoming + mib - 1) // mib} MiB. Delete old media or raise STORAGE_MAX_BYTES."
+                f"Durable storage is full: {_format_size(used)} of {_format_size(limit)} used, and this file "
+                f"needs {_format_size(incoming)}. Delete old media or raise STORAGE_MAX_BYTES."
             )
 
     def upload(self, local_path: Path, key: str) -> None:
