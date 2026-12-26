@@ -26,6 +26,7 @@ interface StreamEvent {
     face_frames_in_window: number;
     min_face_frames: number;
     median_score: number | null;
+    provisional_margin?: number;
     temporal_alert: boolean;
     temporal_note: string;
     total_frames: number;
@@ -498,6 +499,10 @@ export function RealtimeWorkspace() {
                       {mode === 'audio'
                         ? `Window ${Number(latest.window_seconds ?? 2).toFixed(1)} s ending at ${formatStreamTime(latest.timestamp_ms)}`
                         : `${latest.stream?.face_frames_in_window ?? 0} / ${latest.stream?.min_face_frames ?? 5} face frames collected`}
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                      A live score within {(Number(latest.provisional_margin ?? sessionInfo?.provisional_margin ?? 0.05) * 100).toFixed(0)}% of the model threshold
+                      stays INCONCLUSIVE, because live capture differs from the calibration corpus.
                     </p>
                   </div>
                   <div className="panel-soft p-4">

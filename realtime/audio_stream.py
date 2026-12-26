@@ -10,6 +10,7 @@ import numpy as np
 from scipy.signal import resample_poly
 
 from ml.audio.preprocessing.audio_io import normalize_waveform
+from ml.shared.inference.common import classify_provisional
 
 TARGET_SR = 16_000
 
@@ -37,10 +38,11 @@ class AudioStreamProcessor:
     provisional, timestamped model result.
     """
 
-    def __init__(self, detector, sample_rate: int = TARGET_SR, max_bytes: int = 1_000_000):
+    def __init__(self, detector, sample_rate: int = TARGET_SR, max_bytes: int = 1_000_000, margin: float = 0.0):
         self.detector = detector
         self.sample_rate = sample_rate
         self.max_bytes = max_bytes
+        self.margin = max(0.0, float(margin))
         self.windows_processed = 0
         self.invalid_windows = 0
 
@@ -51,6 +53,7 @@ class AudioStreamProcessor:
             "storage": "Live audio is not recorded or stored by default.",
             "sample_rate": self.sample_rate,
             "target_window_seconds": 2.0,
+            "provisional_margin": self.margin,
             "model": self.detector.info(),
         }
 
@@ -81,7 +84,12 @@ class AudioStreamProcessor:
         self.windows_processed += 1
         if result.get("classification") == "INCONCLUSIVE" and result.get("score") is None:
             self.invalid_windows += 1
-        classification = result.get("classification", "INCONCLUSIVE")
+        classification = classify_provisional(
+            result.get("score"),
+            float(self.detector.threshold_low),
+            float(self.detector.threshold_high),
+            self.margin,
+        )
         if classification == "SUSPICIOUS":
             alert_state = "PROVISIONAL_SUSPICIOUS"
         elif classification == "GENUINE":
@@ -102,6 +110,7 @@ class AudioStreamProcessor:
             "threshold_low": result.get("threshold_low"),
             "threshold_high": result.get("threshold_high"),
             "provisional": True,
+            "provisional_margin": self.margin,
             "alert_state": alert_state,
             "sufficient_evidence": result.get("score") is not None,
             "reason": result.get("reason", ""),
@@ -112,7 +121,10 @@ class AudioStreamProcessor:
             "inference_ms": result.get("processing_ms"),
             "backpressure_dropped": int(dropped),
             "window_index": self.windows_processed - 1,
-            "note": "Real-time window result. No audio is stored. Treat alerts as provisional.",
+            "note": (
+                "Real-time window result. No audio is stored. Treat alerts as provisional. "
+                f"A score within {self.margin:.2f} of the threshold stays INCONCLUSIVE."
+            ),
         }
 
 

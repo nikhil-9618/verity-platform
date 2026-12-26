@@ -9,6 +9,7 @@ import soundfile as sf
 from starlette.websockets import WebSocketDisconnect
 
 from conftest import FIXTURE_AUDIO_LONG, FIXTURE_IMAGE, register_user
+from ml.shared.inference.common import classify_provisional
 
 WS_VIDEO = "/api/v1/realtime/video"
 WS_AUDIO = "/api/v1/realtime/audio"
@@ -38,6 +39,16 @@ def _expect_error_close(websocket, expected_code: int, error_code: str) -> None:
     with pytest.raises(WebSocketDisconnect) as exc_info:
         websocket.receive_json()
     assert exc_info.value.code == expected_code
+
+
+def test_provisional_margin_widens_the_neutral_band():
+    assert classify_provisional(0.60, 0.40, 0.596, 0.05) == "INCONCLUSIVE"
+    assert classify_provisional(0.66, 0.40, 0.596, 0.05) == "SUSPICIOUS"
+    assert classify_provisional(0.35, 0.40, 0.596, 0.05) == "GENUINE"
+    assert classify_provisional(0.67, 0.668, 0.668, 0.05) == "INCONCLUSIVE"
+    assert classify_provisional(0.72, 0.668, 0.668, 0.05) == "SUSPICIOUS"
+    assert classify_provisional(0.60, 0.668, 0.668, 0.05) == "GENUINE"
+    assert classify_provisional(None, 0.668, 0.668, 0.05) == "INCONCLUSIVE"
 
 
 def test_websocket_requires_consent_token_and_writable_role(client):
@@ -84,6 +95,7 @@ def test_video_websocket_provisional_results_and_graceful_stop(client):
         assert ready["provisional"] is True
         assert ready["mode"] == "video"
         assert ready["min_face_frames_for_stream_result"] >= 1
+        assert ready["provisional_margin"] > 0
         assert ready["storage"].lower().startswith("live video frames are not recorded")
         assert ready["model"]["architecture"] == "xception"
 
@@ -108,14 +120,18 @@ def test_video_websocket_provisional_results_and_graceful_stop(client):
         last = results[-1]["stream"]
         assert last["sufficient_evidence"] is True
         assert last["face_frames_in_window"] >= 5
-        assert last["classification"] in ("GENUINE", "SUSPICIOUS")
+        assert last["classification"] in ("GENUINE", "SUSPICIOUS", "INCONCLUSIVE")
         assert last["provisional"] is True
-        # Stream classification matches the median rule with the reported thresholds.
+        # Stream classification matches the median rule with the reported
+        # thresholds and the live grey zone.
+        margin = float(results[-1]["provisional_margin"])
         if last["median_score"] is not None:
-            if last["median_score"] >= results[-1]["threshold_high"]:
+            if last["median_score"] >= results[-1]["threshold_high"] + margin:
                 assert last["classification"] == "SUSPICIOUS"
-            elif results[-1]["threshold_low"] == results[-1]["threshold_high"] or last["median_score"] <= results[-1]["threshold_low"]:
+            elif last["median_score"] <= results[-1]["threshold_low"] - margin:
                 assert last["classification"] == "GENUINE"
+            else:
+                assert last["classification"] == "INCONCLUSIVE"
         assert "latency_ms" in results[-1]
 
         websocket.send_json({"type": "stop"})
@@ -136,6 +152,7 @@ def test_audio_websocket_processes_a_window_provisional(client):
         assert ready["type"] == "ready"
         assert ready["provisional"] is True
         assert ready["mode"] == "audio"
+        assert ready["provisional_margin"] > 0
         assert "not recorded" in ready["storage"].lower()
         assert ready["model"]["architecture"] == "aasist"
 
@@ -148,6 +165,10 @@ def test_audio_websocket_processes_a_window_provisional(client):
         assert result["timestamp_ms"] == 4000
         assert abs(result["window_seconds"] - 2.0) < 0.01
         assert result["window_start_ms"] == 2000
+        assert result["provisional_margin"] > 0
+        assert result["classification"] == classify_provisional(
+            result["score"], result["threshold_low"], result["threshold_high"], result["provisional_margin"]
+        )
         assert 0.0 <= result["score"] <= 1.0
         assert result["model_status"] == "PRETRAINED_ASVSPOOF2019_LA_LOCAL_CALIBRATION"
         assert "pcm16_base64" not in result

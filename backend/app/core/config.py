@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     WS_MAX_MESSAGE_BYTES: int = 1_500_000
     REALTIME_VIDEO_MIN_FRAMES: int = 5
     REALTIME_VIDEO_MAX_HISTORY: int = 30
+    # Live windows and frames add codec, lighting and room-noise differences that
+    # the file calibration corpus does not contain. A live score within this
+    # margin of the model threshold stays INCONCLUSIVE, not SUSPICIOUS.
+    REALTIME_PROVISIONAL_MARGIN: float = 0.05
 
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     BOOTSTRAP_ADMIN_PASSWORD: str = ""

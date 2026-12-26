@@ -5,6 +5,7 @@
 - A detector result is evidence for a reviewer, not proof. `GENUINE` means the model did not find manipulation signals above the validation-calibrated threshold; it does **not** prove that media is authentic or unaltered.
 - `SUSPICIOUS` means the calibrated score passed the threshold. It does not identify the attacker, the tool used or intent.
 - `INCONCLUSIVE` is a normal outcome when a score lies between thresholds, audio/video is too short, no face is detected, or too few face frames are available. It must not be shown as "safe".
+- Live labels use a wider neutral band than files. A live window or frame whose score is within `REALTIME_PROVISIONAL_MARGIN` (default 0.05) of the model threshold stays `INCONCLUSIVE`, because microphone and camera capture adds codec, lighting and room-noise differences that the file calibration corpus does not contain. File analysis is unchanged.
 - Audio and video findings are separate. There is no combined or weighted fake score in the database, API, reports or UI.
 - Voice similarity, speaker recognition, face recognition and face presence are **not** identity verification. Identity status is established only by the chosen verification method (enrollment secret, one-time challenge confirmed out of band, or trusted callback attestation).
 - Communication indicators are deterministic text rules. They can miss subtle fraud and can flag legitimate urgent or confidential requests. They are not a lie detector or a probability of fraud.

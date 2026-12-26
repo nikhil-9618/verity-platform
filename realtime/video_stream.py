@@ -10,7 +10,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from ml.shared.inference.common import classify_score
+from ml.shared.inference.common import classify_provisional
 from realtime.audio_stream import StreamInputError, _safe_timestamp_ms
 
 
@@ -42,8 +42,9 @@ def _iou(a: dict | None, b: dict | None) -> float | None:
 class VideoStreamProcessor:
     """Analyze sampled live frames. Frames are held briefly in memory only."""
 
-    def __init__(self, detector, min_frames: int = 5, max_history: int = 30):
+    def __init__(self, detector, min_frames: int = 5, max_history: int = 30, margin: float = 0.0):
         self.detector = detector
+        self.margin = max(0.0, float(margin))
         self.min_frames = max(1, int(min_frames))
         self.history: deque[dict[str, Any]] = deque(maxlen=max(1, int(max_history)))
         self.total_frames = 0
@@ -55,6 +56,7 @@ class VideoStreamProcessor:
             "storage": "Live video frames are not recorded or stored by default.",
             "min_face_frames_for_stream_result": self.min_frames,
             "rolling_history_frames": self.history.maxlen,
+            "provisional_margin": self.margin,
             "model": self.detector.info(),
         }
 
@@ -82,8 +84,10 @@ class VideoStreamProcessor:
         valid = [e for e in self.history if e["face_detected"] and e["score"] is not None]
         sufficient = len(valid) >= self.min_frames
         median_score = float(np.median([e["score"] for e in valid])) if valid else None
+        threshold_low = float(self.detector.threshold_low)
+        threshold_high = float(self.detector.threshold_high)
         if sufficient and median_score is not None:
-            stream_classification = classify_score(median_score, float(self.detector.threshold_low), float(self.detector.threshold_high))
+            stream_classification = classify_provisional(median_score, threshold_low, threshold_high, self.margin)
         else:
             stream_classification = "INCONCLUSIVE"
 
@@ -103,7 +107,7 @@ class VideoStreamProcessor:
                 temporal_note = f"Face box IoU dropped to {iou:.2f} between the last two frames. Heuristic flag, not proof."
 
         latency = round((time.perf_counter() - started) * 1000.0, 2)
-        per_frame_class = result.get("classification", "INCONCLUSIVE")
+        per_frame_class = classify_provisional(result.get("score"), threshold_low, threshold_high, self.margin)
         alert_state = "PROVISIONAL_SUSPICIOUS" if per_frame_class == "SUSPICIOUS" else ("PROVISIONAL_GENUINE" if per_frame_class == "GENUINE" else "INCONCLUSIVE")
         return {
             "type": "video_result",
@@ -112,6 +116,7 @@ class VideoStreamProcessor:
             "classification": per_frame_class,
             "score": result.get("score"),
             "provisional": True,
+            "provisional_margin": self.margin,
             "alert_state": alert_state,
             "face_detected": bool(result.get("face_detected")),
             "face_box": result.get("face_box"),
@@ -137,5 +142,8 @@ class VideoStreamProcessor:
             "latency_ms": latency,
             "inference_ms": result.get("processing_ms"),
             "backpressure_dropped": int(dropped),
-            "note": "Real-time frame result. No frames are stored. A single frame and a short window are not conclusive.",
+            "note": (
+                "Real-time frame result. No frames are stored. A single frame and a short window are not conclusive. "
+                f"A score within {self.margin:.2f} of the threshold stays INCONCLUSIVE."
+            ),
         }

@@ -47,6 +47,22 @@ def classify_score(score: float | None, threshold_low: float, threshold_high: fl
     return "INCONCLUSIVE"
 
 
+def classify_provisional(
+    score: float | None,
+    threshold_low: float,
+    threshold_high: float,
+    margin: float = 0.0,
+) -> str:
+    """Classify one live window or frame with a grey zone around the threshold.
+
+    Live capture adds codec, lighting and room-noise differences that the file
+    calibration corpus does not contain. A score close to the operating point is
+    not enough evidence for an alert, so the neutral band grows by margin.
+    """
+    margin = max(0.0, float(margin))
+    return classify_score(score, float(threshold_low) - margin, float(threshold_high) + margin)
+
+
 def load_metadata(path: Path) -> dict:
     path = Path(path)
     if not path.exists():
