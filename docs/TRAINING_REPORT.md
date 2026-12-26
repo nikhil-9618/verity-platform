@@ -24,11 +24,19 @@ not run because the raw data is not present. No raw benchmark data is committed 
 These corpora use real public source material. They are small development baselines, not
 substitutes for the required benchmark datasets:
 
-- **Audio:** LibriSpeech validation subset (CC BY 4.0, real speech) plus Piper TTS synthetic
-  speech. Splits are source-disjoint by speaker ID and by Piper voice:
-  train = 394 segments, validation = 94, test = 97 (2-second windows).
-  Train speakers/voices are disjoint from validation and test speakers/voices.
-  `datasets/dev_calibration/audio/segments.jsonl` is the manifest.
+- **Audio (corpus v2, dev-v0.6.0):** LibriSpeech (CC BY 4.0, real speech) from
+  `clean/train.100` and `clean/train.360` for training, `clean/validation` for validation and
+  `clean/test` for test, plus synthetic speech from three systems: Piper (11 voices, US and
+  GB), Microsoft Edge neural voices (7 voices) and Google Translate TTS. Splits are
+  source-disjoint by speaker ID and by TTS voice: train = 3133 segments (2255 real, 878
+  synthetic, 100 sources), validation = 389 (215 real, 174 synthetic, 14 sources), test = 566
+  (370 real, 196 synthetic, 19 sources). The test split uses 14 unseen LibriSpeech speakers,
+  3 unseen Piper voices (including GB accents) and 2 unseen Edge voices, so it measures unseen
+  voices and partly unseen systems. `datasets/audio_v2/segments.jsonl` is the manifest and
+  `scripts/prepare_large_audio_corpus.py` rebuilds it.
+- **Audio (corpus v1 legacy):** the earlier dev corpus had 394 train, 94 validation and 97
+  test windows from 12 LibriSpeech speakers and 6 Piper voices. Model dev-v0.4.0 was trained
+  on it. It is kept only for history.
 - **Video:** one public-domain NASA portrait (`astronaut.png`) with synthetic image edits
   (local blur, face warp, swap blend, low-res recompress) to create 30 short development
   videos. Split by `video_id`: train = 20 videos / 200 frames, validation = 5 / 50,
@@ -69,13 +77,23 @@ In-domain here means the LibriSpeech/Piper development splits, NOT ASVspoof 2019
 
 | Model | Version | Split | Samples | Acc | Prec | Rec | F1 | ROC-AUC | EER | FAR | FRR |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CNN Log-Mel (trained here) | dev-v0.4.0 | validation | 94 | 0.936 | 0.946 | 0.897 | 0.921 | 0.955 | 7.48% | 3.64% | 10.26% |
-| CNN Log-Mel (trained here) | dev-v0.4.0 | test | 97 | 0.567 | 0.429 | 0.706 | 0.533 | 0.599 | 38.96% | 50.79% | 29.41% |
+| CNN Log-Mel (trained here) | dev-v0.6.0 | validation | 389 | 0.913 | 0.889 | 0.862 | 0.875 | 0.983 | 6.94% | 4.65% | 13.79% |
+| CNN Log-Mel (trained here) | dev-v0.6.0 | test | 566 | 0.892 | 0.843 | 0.847 | 0.845 | 0.960 | 12.20% | 8.38% | 15.31% |
+| CNN Log-Mel (trained here) | dev-v0.6.0 | telephone-band test | 180 | 0.817 | 0.966 | 0.467 | 0.629 | 0.953 | 11.67% | 0.83% | 53.33% |
+| CNN Log-Mel (trained here) | dev-v0.4.0 (legacy corpus) | validation | 94 | 0.936 | 0.946 | 0.897 | 0.921 | 0.955 | 7.48% | 3.64% | 10.26% |
+| CNN Log-Mel (trained here) | dev-v0.4.0 (legacy corpus) | test | 97 | 0.567 | 0.429 | 0.706 | 0.533 | 0.599 | 38.96% | 50.79% | 29.41% |
 | AASIST official checkpoint (upstream trained on ASVspoof 2019 LA, no fine-tuning here; locally calibrated) | aasist-asvspoof2019la-official-dev-v0.1.0 | validation | 44 | 0.568 | 0.000 | 0.000 | 0.000 | 0.250 | 67.95% | 3.85% | 100.00% |
 | AASIST official checkpoint (locally calibrated) | aasist-asvspoof2019la-official-dev-v0.1.0 | test | 45 | 0.667 | 0.000 | 0.000 | 0.000 | 0.598 | 46.67% | 0.00% | 100.00% |
 
-- CNN Log-Mel validation EER 7.48% rises to test EER 38.96% on the unseen test TTS voice.
-  This is a clear cross-voice failure and is reported as measured.
+- dev-v0.6.0 test EER is 12.20% on unseen speakers and unseen TTS voices, against 38.96%
+  for the legacy dev-v0.4.0 model on its own unseen test voice. The larger speaker set and the
+  three TTS systems are the cause; no benchmark dataset was used.
+- The telephone-band row scores 120 real and 60 synthetic test windows after a 300-3400 Hz
+  band filter and 25 dB noise were added, which imitates microphone input. Real windows scored
+  median 0.27 (p90 0.50, 1 of 120 above threshold). Synthetic windows scored median 0.84 but
+  only 47% passed the clean-audio threshold, so live detection of synthetic speech is weaker
+  than file detection. Recall falls and FRR rises because only 66 of 180 windows are
+  synthetic in that run.
 - The AASIST local scores are also poor on the small dev corpus. Its published upstream
   numbers are listed in section 5 and are not results measured here.
 - RawNet2 training was not completed here. One CPU training step at batch size 2 took about
@@ -85,10 +103,14 @@ In-domain here means the LibriSpeech/Piper development splits, NOT ASVspoof 2019
   here) and the official AASIST checkpoint (trained upstream on ASVspoof 2019 LA, calibrated
   and evaluated locally).
 
-Calibration (validation only):
+Training change for dev-v0.6.0: `train_audio.py` gained `--channel-augment`. With probability
+0.4 each training window gets a 300-3400 Hz band filter, a peak reset and 15-35 dB additive
+noise, so the model learns the microphone channel that the live view uses. The same seed and
+split policy were kept. Calibration (validation only):
 
-- CNN Log-Mel: `threshold_low = 0.408301`, `threshold_high = 0.596076`,
-  method `validation_roc_far_frr` with targets FAR = FRR = 0.05.
+- CNN Log-Mel dev-v0.6.0: `threshold_low = 0.774764`, `threshold_high = 0.852409`,
+  method `validation_roc_far_frr` with targets FAR = FRR = 0.05, temperature 0.630625.
+- CNN Log-Mel dev-v0.4.0 (legacy): `threshold_low = 0.408301`, `threshold_high = 0.596076`.
 - AASIST: `threshold_low = 0.335036`, `threshold_high = 0.746467`,
   method `validation_roc_far_frr` with targets FAR = FRR = 0.05.
 
@@ -153,7 +175,11 @@ Production runs (ignored by Git because weights are large; kept in the workspace
 
 Weight SHA-256 values:
 
-- CNN Log-Mel dev-v0.4.0: `e9080a9ce1626b1084bc065d73220e82a5389ab9eeff5ec9e65fcf722e0972b1`
+- CNN Log-Mel dev-v0.6.0: see `ml/artifacts/onnx/export_report.json`. The ONNX graph
+  `ml/artifacts/onnx/audio_cnn_logmel.onnx` has SHA-256
+  `41902a4542c30e8ef7db14a56b3c8162741e2c4aa788ca28cc19b1db83dec797` and matches the PyTorch
+  checkpoint to 1e-5 logit difference.
+- CNN Log-Mel dev-v0.4.0 (legacy): `e9080a9ce1626b1084bc065d73220e82a5389ab9eeff5ec9e65fcf722e0972b1`
 - Xception dev-v0.2.0: `b9d9466143808c2221ba935197c4c75214372668e01f0e37dc4fdb3be2137780`
 - EfficientNet-B0 dev-v0.1.0: `f3ad7bba33e07ee95f92f5afc6f60f2598ef8862ae69bf252220adb1fd8d09a6`
 

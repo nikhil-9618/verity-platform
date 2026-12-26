@@ -1,0 +1,25 @@
+dataset,split,metric,value,threshold,samples
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,samples,389,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,threshold,0.852409,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,accuracy,0.912596,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,precision,0.9375,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,recall,0.862069,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,f1,0.898204,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,far,0.046512,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,frr,0.137931,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,roc_auc,0.98316,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,average_precision,0.979344,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,eer,0.069366,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",validation,eer_threshold,0.801214,0.852409,389
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,samples,566,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,threshold,0.852409,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,accuracy,0.892226,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,precision,0.84264,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,recall,0.846939,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,f1,0.844784,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,far,0.083784,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,frr,0.153061,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,roc_auc,0.95979,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,average_precision,0.934341,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,eer,0.122035,0.852409,566
+"LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",test,eer_threshold,0.779274,0.852409,566

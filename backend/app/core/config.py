@@ -95,11 +95,12 @@ class Settings(BaseSettings):
     # Live windows and frames add codec, lighting, room-noise and camera
     # differences that the file calibration corpus does not contain. A live
     # score within this margin of the model threshold stays INCONCLUSIVE, not
-    # SUSPICIOUS. The values come from scoring real capture-like input: real
-    # microphone speech reached 0.75 and real faces reached 0.70, while the
-    # development models cannot separate them with confidence. See
-    # docs/LIMITATIONS.md.
-    REALTIME_AUDIO_MARGIN: float = 0.20
+    # SUSPICIOUS. The audio value comes from scoring 120 real and 60 synthetic
+    # telephone-band windows with the dev-v0.6.0 model: real speech had a median
+    # of 0.27 and a 90th percentile of 0.50, and only 1 of 120 windows reached
+    # the threshold. The video value stays wide because edited and real frames
+    # still overlap. See docs/LIMITATIONS.md.
+    REALTIME_AUDIO_MARGIN: float = 0.05
     REALTIME_VIDEO_MARGIN: float = 0.25
 
     BOOTSTRAP_ADMIN_EMAIL: str = ""

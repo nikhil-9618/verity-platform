@@ -262,7 +262,12 @@ def test_signed_media_access_and_cross_user_isolation(client):
     assert client.get(f"/api/v1/evidence/{evidence_id}/content", headers=owner["headers"]).status_code == 401
     artifact = next(i for i in job["video_result"]["evidence"] if i.get("artifact_url"))
     assert client.get(artifact["artifact_url"]).status_code == 200
-    assert client.get(artifact["artifact_url"][:-1] + ("a" if not artifact["artifact_url"].endswith("a") else "b")).status_code == 401
+    # Change a character in the middle of the token, not the last one: the last
+    # base64url character of a JWT signature carries padding bits, so swapping it
+    # can decode to the same signature bytes and the token stays valid.
+    artifact_url = artifact["artifact_url"]
+    toggled = "A" if artifact_url[-20] != "A" else "B"
+    assert client.get(artifact_url[:-20] + toggled + artifact_url[-19:]).status_code == 401
 
 
 def test_cors_preflight_is_restricted_to_configured_origins(client):

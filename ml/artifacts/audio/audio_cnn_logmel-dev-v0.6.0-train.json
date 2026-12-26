@@ -1,0 +1,167 @@
+{
+  "architecture": "cnn_logmel",
+  "augmentation": {
+    "additive_noise_snr_db": [
+      20,
+      40
+    ],
+    "channel_simulation": {
+      "additive_noise_snr_db": [
+        15,
+        35
+      ],
+      "band_hz": [
+        300,
+        3400
+      ],
+      "probability": 0.4
+    },
+    "circular_shift_samples": [
+      -800,
+      800
+    ],
+    "gain": [
+      0.75,
+      1.0
+    ],
+    "pitch_shift_probability": 0.3,
+    "pitch_shift_semitones": [
+      -3.0,
+      3.0
+    ],
+    "specaugment_masks": 2,
+    "time_stretch_probability": 0.3,
+    "time_stretch_rate": [
+      0.5,
+      2.0
+    ]
+  },
+  "batch_size": 32,
+  "best_epoch": 14,
+  "dataset": "LibriSpeech (train.100/360, validation, test speakers) + Piper, Edge and gTTS voices (development corpus v2)",
+  "dataset_kind": "development_calibration",
+  "early_stopping_patience": 4,
+  "epochs": 25,
+  "epochs_completed": 18,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.68853,
+      "val_eer": 0.26474,
+      "val_loss": 0.65694
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.63305,
+      "val_eer": 0.19018,
+      "val_loss": 0.55411
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.59263,
+      "val_eer": 0.14913,
+      "val_loss": 0.49777
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.57968,
+      "val_eer": 0.18265,
+      "val_loss": 0.67977
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.54807,
+      "val_eer": 0.13121,
+      "val_loss": 0.64624
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.54111,
+      "val_eer": 0.12601,
+      "val_loss": 0.43291
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.53162,
+      "val_eer": 0.13873,
+      "val_loss": 0.43489
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.51302,
+      "val_eer": 0.10809,
+      "val_loss": 0.52826
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.51712,
+      "val_eer": 0.10809,
+      "val_loss": 0.33814
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.50715,
+      "val_eer": 0.10809,
+      "val_loss": 0.40941
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.52114,
+      "val_eer": 0.09769,
+      "val_loss": 0.34909
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.49461,
+      "val_eer": 0.10809,
+      "val_loss": 0.4704
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.49313,
+      "val_eer": 0.11041,
+      "val_loss": 0.4176
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.50357,
+      "val_eer": 0.06937,
+      "val_loss": 0.3498
+    },
+    {
+      "epoch": 15,
+      "train_loss": 0.49615,
+      "val_eer": 0.07457,
+      "val_loss": 0.41674
+    },
+    {
+      "epoch": 16,
+      "train_loss": 0.50296,
+      "val_eer": 0.09769,
+      "val_loss": 0.33707
+    },
+    {
+      "epoch": 17,
+      "train_loss": 0.46866,
+      "val_eer": 0.09249,
+      "val_loss": 0.37655
+    },
+    {
+      "epoch": 18,
+      "train_loss": 0.47545,
+      "val_eer": 0.07977,
+      "val_loss": 0.29904
+    }
+  ],
+  "label_smoothing": 0.05,
+  "learning_rate": 0.0001,
+  "loss": "binary_cross_entropy_with_label_smoothing",
+  "manifest_sha256": "be0ca9fbe91ccb3b8a2ab429bfc6e5e4f6893be9df109ade1d68c9a72df8cf92",
+  "media_type": "audio",
+  "model_selection": "minimum_validation_eer",
+  "model_version": "dev-v0.6.0",
+  "optimizer": "AdamW",
+  "seed": 42,
+  "status": "DEVELOPMENT_CALIBRATION_ONLY",
+  "weight_decay": 0.0001
+}

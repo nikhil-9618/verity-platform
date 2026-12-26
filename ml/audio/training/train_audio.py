@@ -96,12 +96,26 @@ def check_leakage(rows: list[dict]) -> None:
 
 
 class AudioManifestDataset(Dataset):
-    def __init__(self, rows: list[dict], arch: str, train: bool = False):
+    def __init__(
+        self,
+        rows: list[dict],
+        arch: str,
+        train: bool = False,
+        channel_augment: bool = False,
+        channel_probability: float = 0.4,
+    ):
         self.rows = rows
         self.arch = arch
         self.train = train
+        self.channel_augment = bool(channel_augment) and train
+        self.channel_probability = channel_probability
         self.rng = np.random.default_rng(42)
         self.cache: list[tuple[np.ndarray, int]] | None = None
+        if self.channel_augment:
+            from scipy.signal import butter
+
+            # Telephone/microphone-like channel: 300-3400 Hz band plus noise.
+            self._channel_sos = butter(4, [300, 3400], btype="band", fs=SAMPLE_RATE, output="sos")
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -140,6 +154,19 @@ class AudioManifestDataset(Dataset):
                     x = stretched[: len(x)]
                 else:
                     x = np.pad(stretched, (0, len(x) - len(stretched)))
+            if self.channel_augment and self.rng.random() < self.channel_probability:
+                # Real captures in this app go through a phone or laptop microphone,
+                # so the model must see that channel during training too.
+                from scipy.signal import sosfilt
+
+                x = sosfilt(self._channel_sos, x).astype(np.float32)
+                peak = float(np.max(np.abs(x))) + 1e-8
+                x = x / peak * 0.6
+                snr_db = float(self.rng.uniform(15, 35))
+                signal_power = float(np.mean(x**2)) + 1e-8
+                x = x + self.rng.normal(0, 1, size=x.shape).astype(np.float32) * np.sqrt(
+                    signal_power / (10 ** (snr_db / 10))
+                )
 
         label = int(row["label"])
         if self.arch == "cnn_logmel":
@@ -202,7 +229,9 @@ def train(args: argparse.Namespace) -> dict:
     else:
         raise ValueError("arch must be cnn_logmel or rawnet2")
 
-    train_ds = AudioManifestDataset(train_rows, arch=args.arch, train=True)
+    train_ds = AudioManifestDataset(
+        train_rows, arch=args.arch, train=True, channel_augment=args.channel_augment
+    )
     val_ds = AudioManifestDataset(val_rows, arch=args.arch, train=False)
     labels = [int(r["label"]) for r in train_rows]
     counts = np.bincount(labels, minlength=2)
@@ -361,6 +390,11 @@ def train(args: argparse.Namespace) -> dict:
                 "additive_noise_snr_db": [20, 40],
                 "circular_shift_samples": [-800, 800],
                 "specaugment_masks": 2,
+                "channel_simulation": (
+                    {"band_hz": [300, 3400], "probability": 0.4, "additive_noise_snr_db": [15, 35]}
+                    if args.channel_augment
+                    else None
+                ),
             },
             "history": history,
         },
@@ -402,6 +436,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dataset-name", default="LibriSpeech validation subset + Piper TTS (dev calibration corpus)")
     parser.add_argument("--dataset-kind", choices=["development_calibration", "benchmark"], default="development_calibration")
     parser.add_argument("--notes", default="")
+    parser.add_argument(
+        "--channel-augment",
+        action="store_true",
+        help="Add band-limited, noisy microphone-style copies during training",
+    )
     return parser.parse_args()
 
 

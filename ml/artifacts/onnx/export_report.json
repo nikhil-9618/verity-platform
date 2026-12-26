@@ -2,10 +2,10 @@
   "audio": {
     "path": "ml/artifacts/onnx/audio_cnn_logmel.onnx",
     "size_bytes": 394057,
-    "sha256": "e423a35e0b2516c6916446036ae41ae0465c32fdbef314414ee56b07924458fa",
-    "parity_max_abs_logit_diff": 1.907e-06,
-    "parity_waveform_max_abs_logit_diff": 6.87e-07,
-    "parity_numpy_mel_max_abs_db_diff": 0.000195,
+    "sha256": "41902a4542c30e8ef7db14a56b3c8162741e2c4aa788ca28cc19b1db83dec797",
+    "parity_max_abs_logit_diff": 9.984e-06,
+    "parity_waveform_max_abs_logit_diff": 1.907e-06,
+    "parity_numpy_mel_max_abs_db_diff": 0.000271,
     "tolerance": 0.001
   },
   "video": {

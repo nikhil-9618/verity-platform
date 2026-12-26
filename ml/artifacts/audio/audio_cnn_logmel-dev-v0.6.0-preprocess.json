@@ -1,0 +1,28 @@
+{
+  "aggregation": null,
+  "architecture": "cnn_logmel",
+  "input": {
+    "channels": [
+      16,
+      32,
+      64,
+      128
+    ],
+    "dropout": 0.35,
+    "hop_length_samples": 160,
+    "hop_seconds": 0.01,
+    "input_channels": 1,
+    "n_fft": 512,
+    "n_mels": 64,
+    "normalization": "DC removal then peak normalization to 0.95 on the waveform; log-mel dB top_db=80; no dataset mean/std normalization",
+    "sample_rate": 16000,
+    "segment_seconds": 2.0,
+    "type": "log_mel",
+    "win_length_samples": 400,
+    "win_seconds": 0.025
+  },
+  "media_type": "audio",
+  "model_version": "dev-v0.6.0",
+  "preprocess": null,
+  "window_calibration": null
+}
