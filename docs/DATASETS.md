@@ -14,7 +14,7 @@ The following datasets are required for meaningful benchmark evaluation. They we
 | DFDC | Video | Not installed. Large dataset with access terms. |
 | WildDeepfake | Video | Not installed. Access and licensing terms apply. |
 
-The API exposes these availability notes from `ml/shared/model_registry/registry.py` (`GET /api/v1/models` → `datasets`), and the Models page lists them. No model card or report in this repository claims accuracy on these datasets. See [TRAINING_REPORT.md](TRAINING_REPORT.md) for the latest development fallback training run and the exact missing-dependency status.
+The API exposes these availability notes from `ml/shared/model_registry/registry.py` (`GET /api/v1/models` → `datasets`), and the model performance tab in Settings lists them. No model card or report in this repository claims accuracy on these datasets. See [TRAINING_REPORT.md](TRAINING_REPORT.md) for the latest development fallback training run and the exact missing-dependency status.
 
 ## Reproducible preparation and evaluation path
 

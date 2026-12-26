@@ -16,19 +16,19 @@ The system never computes a merged audio+video fake score. A voice similarity sc
 | **Verification workflow** | **Model status and limitations** |
 | ![Verification](docs/screenshots/verification.png) | ![Models](docs/screenshots/models.png) |
 
-Screenshots were captured from the running app with the development models and fixtures included in this repository.
+Screenshots were captured from the live site (`https://varity-deepfake.onrender.com`) with the development models and the fixtures in this repository. Sign-in uses a secret code.
 
 ## What is included
 
 - **Backend**: FastAPI (Python 3.12), SQLAlchemy 2, PostgreSQL in production / SQLite for local development, Alembic migrations, JWT access + rotating refresh tokens, Argon2id, RBAC (`ADMIN`, `ANALYST`, `VIEWER`), Redis-backed rate limiting with in-memory fallback, Celery worker + beat (or a local thread pool in development), hash-chained audit log, signed short-lived private media URLs, PDF reports (ReportLab).
 - **ML**: independent audio and video pipelines with real checkpoints:
-  - `aasist` (default audio): official MIT-licensed AASIST checkpoint trained on ASVspoof 2019 LA, calibrated locally on a development corpus.
-  - `cnn_logmel` (audio baseline): CNN on Log-Mel features trained on a development corpus.
+  - `cnn_logmel` (deployed audio model): CNN on Log-Mel features trained on a development corpus, exported to ONNX.
+  - `aasist` (audio): official MIT-licensed AASIST checkpoint trained on ASVspoof 2019 LA, calibrated locally on a development corpus. It needs the torch runtime.
   - `xception` (default video): XceptionNet-style face-frame classifier trained on a small synthetic development corpus.
   - `rawnet2`, `efficientnet_b0`, `cnn_lstm`: architecture code and training entry points exist, but weights are **not installed** and the API reports `NOT_AVAILABLE` for them.
 - **Realtime**: WebSocket endpoints `/api/v1/realtime/audio` and `/api/v1/realtime/video` with explicit consent, in-memory provisional results, no frame or audio storage.
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Recharts — 12 routes: dashboard, audio analyzer, video analyzer, live realtime monitor, verification workspace, history, evidence, reports + report detail, models, settings, login/register, not found.
-- **Tests**: 51 pytest tests (unit, API, WebSocket, real ML inference, manifest adapters and benchmark calibration) and 21 Vitest tests.
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Recharts — 10 screens: login, register, dashboard, audio analyzer, video analyzer, real-time monitor, communication verification, reports and report detail, settings (with a model performance tab) and admin users and audit. There are no history or evidence pages, and `/models` redirects to the model tab in settings.
+- **Tests**: 76 pytest test functions (unit, API, WebSocket, real ML inference, manifest adapters and benchmark calibration) and 42 Vitest tests.
 - **Benchmark evaluation path**: manifest adapters for ASVspoof 2019 LA, ASVspoof 2021 LA/DF, WaveFake, FaceForensics++ (official pair splits + face-crop extraction), Celeb-DF v2 and DFDC; leakage checks; and an evaluation runner that fits temperature/thresholds on the `val` split only and records test metrics honestly. Datasets are not included and no benchmark metrics exist yet. See [docs/BENCHMARK_PROTOCOL.md](docs/BENCHMARK_PROTOCOL.md).
 - **Deployment**: multi-stage Dockerfiles, `docker-compose.yml` (PostgreSQL, Redis, API, Celery worker, Celery beat, nginx TLS reverse proxy), GitHub Actions CI, backup guidance in [docs/DEMO.md](docs/DEMO.md).
 
@@ -57,13 +57,11 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`, register an account (new accounts get the `ANALYST` role) or create an admin:
+Open `http://localhost:3000` and register with a full name, a 4-character secret code and a password (new accounts get the `ANALYST` role). Sign in with the secret code, then the password of that code.
 
-```bash
-.venv/bin/python scripts/create_admin.py --email admin@example.com --full-name "Administrator"
-```
+For an admin, set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in `.env` and start the API. The first startup creates one ADMIN. It gets the secret code `ADMN` when that code is still free.
 
-`BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in `.env` create an admin on first startup instead.
+`scripts/create_admin.py` also creates an ADMIN, but it sets no secret code. That account cannot sign in through the code login.
 
 Check the installation (read-only):
 
@@ -76,7 +74,7 @@ Check the installation (read-only):
 1. **Audio Analyzer** — upload `datasets/fixtures/audio/real_speech.wav` or `synthetic_tts.wav`. A job runs real inference and shows score, thresholds, segments, waveform, spectrogram, evidence and limitations.
 2. **Video Analyzer** — upload `datasets/fixtures/video/genuine_dev.mp4` or `manipulated_dev.mp4`. Results show sampled frame timeline, face crops, temporal heuristics and limitations.
 3. **Verification** — in **Verification**, add a trusted contact or a registered identity (the enrollment code is shown once). Create a session, paste text such as "This is urgent, transfer the payment today and keep it confidential", optionally link a completed audio and/or video job, then confirm using the challenge code, callback reference or enrollment code. Indicator flags stay visible after identity is verified.
-4. **Reports** — open the generated report and download the PDF. **Evidence** shows signed short-lived URLs for stored images and media.
+4. **Reports** — open the generated report and download the PDF. Evidence images, such as spectrograms, face crops and timelines, appear in the result panels. Stored media opens through short-lived signed links.
 
 More detail and expected outcomes are in [docs/DEMO.md](docs/DEMO.md).
 
@@ -122,7 +120,7 @@ INFERENCE_RUNTIME=onnx
 AUDIO_MODEL_ARCH=cnn_logmel
 ```
 
-The deployed audio model is `aasist` (ASVspoof 2019 LA pretrained) on the torch path. The registered `cnn_logmel` checkpoint is `dev-v0.4.0`. The registered video `xception` checkpoint is `dev-v0.2.0`. All are reported with their honest status in `/api/v1/models`, which also reports the active runtime.
+The deployed audio model is `cnn_logmel` (`dev-v0.4.0`, development calibration) and runs on the ONNX path. The pretrained `aasist` checkpoint (ASVspoof 2019 LA) is also registered and needs the torch path. The registered video `xception` checkpoint is `dev-v0.2.0`. `/api/v1/models` reports the active runtime and the honest status of every model.
 
 ## Docker Compose production profile
 
@@ -174,8 +172,8 @@ Rules enforced by the code: no `source_id` or `video_id` may cross splits; tests
 
 | Model | Status | Thresholds (low / high) | What its metrics mean |
 | --- | --- | --- | --- |
-| Audio `aasist` (default) | `PRETRAINED_ASVSPOOF2019_LA_LOCAL_CALIBRATION` | 0.3350 / 0.7465 | Official checkpoint trained on ASVspoof 2019 LA. Local calibration on a tiny LibriSpeech + Piper corpus; local validation/test scores are poor and mostly land in the INCONCLUSIVE band. Upstream model card reports 0.83% EER in-domain but 12.35–51.05% on cross-dataset sets. |
-| Audio `cnn_logmel` | `DEVELOPMENT_CALIBRATION_ONLY` | 0.4786 / 0.5587 | Trained on a development corpus only. Validation scores look strong but test scores collapse on an unseen TTS voice. Not a benchmark result. |
+| Audio `aasist` | `PRETRAINED_ASVSPOOF2019_LA_LOCAL_CALIBRATION` | 0.3350 / 0.7465 | Official checkpoint trained on ASVspoof 2019 LA. Local calibration on a tiny LibriSpeech + Piper corpus; local validation/test scores are poor and mostly land in the INCONCLUSIVE band. Upstream model card reports 0.83% EER in-domain but 12.35–51.05% on cross-dataset sets. |
+| Audio `cnn_logmel` (deployed) | `DEVELOPMENT_CALIBRATION_ONLY` | 0.4786 / 0.5587 | Trained on a development corpus only. Validation scores look strong but test scores collapse on an unseen TTS voice. Not a benchmark result. |
 | Video `xception` | `DEVELOPMENT_CALIBRATION_ONLY` | 0.5098 / 0.5098 | Trained on one identity with synthetic edits. Validation/test 1.0 accuracy is an artifact of that corpus and does not show real deepfake detection ability. |
 
 No real benchmark datasets (ASVspoof 2019/2021, WaveFake, FaceForensics++, Celeb-DF, DFDC, WildDeepfake) are included or were used for training. See [docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md), [docs/DATASETS.md](docs/DATASETS.md) and [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
@@ -183,12 +181,12 @@ No real benchmark datasets (ASVspoof 2019/2021, WaveFake, FaceForensics++, Celeb
 ## Security summary
 
 - Short-lived JWT access tokens (memory only in the browser) and rotating refresh tokens in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth`; refresh-token reuse detection revokes the token family.
-- Argon2id password hashing and password policy; role changes and password changes increment `token_version` and invalidate existing sessions.
+- Argon2id password hashing. The strong password rule (12 characters, upper case, lower case, digit) applies to password change and to the bootstrap admin; registration still accepts the 7-character minimum, which is listed as a gap in `docs/SECURITY.md`. Role changes and password changes increment `token_version` and invalidate existing sessions.
 - RBAC on every route; viewers are read-only; WebSocket upgrades are authenticated **before** any frame is accepted, and require explicit consent.
 - Upload validation by extension, MIME, magic bytes and real decoding; SHA-256 stored; files saved with random names under a private directory; path traversal protection; signed short-lived media URLs bound to the owner and resource.
 - Hash-chained audit log (`prev_hash` / `entry_hash`), ORM guards and an Alembic migration that adds database triggers blocking UPDATE/DELETE/TRUNCATE on `audit_logs`. Verification endpoint for admins.
 - Rate limiting (Redis-backed when reachable, in-memory fallback) on auth and API routes; security headers; restricted CORS; production settings validation refuses default secrets or SQLite.
-- Email verification on registration, forgot/reset password, single-use hashed tokens, transactional email behind a provider interface, secure first-admin bootstrap, ADMIN user management and PostgreSQL persistence.
+- Secret-code login: a 4-character code names the account, then its password. There is no email login and no password reset by email. Email delivery, when configured, is used only to send a verification challenge code. Secure first-admin bootstrap, ADMIN user management with account delete, and PostgreSQL persistence.
 
 Details and known gaps are in [docs/SECURITY.md](docs/SECURITY.md). Deployment, environment variables and email setup are in [docs/AUTH_DEPLOYMENT.md](docs/AUTH_DEPLOYMENT.md).
 

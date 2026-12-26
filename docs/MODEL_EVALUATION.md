@@ -35,7 +35,7 @@ Observed on the demo fixture: `real_speech.wav` produced score 0.5026 → `INCON
 - Local validation (94 segments): accuracy 0.957, ROC AUC 0.993, EER 0.053.
 - Local test (97 segments): accuracy 0.361, ROC AUC 0.314, EER 0.672, FAR 0.921, FRR 0.118.
 - Thresholds 0.478632 / 0.558702.
-- Interpretation: strong validation scores, then near-complete failure on an unseen TTS voice. It remains available as a baseline and is **not** the default. Its metadata status and warning are shown in the API and Models page.
+- Interpretation: strong validation scores, then near-complete failure on an unseen TTS voice. It remains available as a baseline and is **not** the default. Its metadata status and warning are shown in the API and in the model performance tab in Settings.
 
 ## Video: XceptionNet-style frame classifier (default)
 
@@ -49,7 +49,7 @@ Observed on the demo fixture: `real_speech.wav` produced score 0.5026 → `INCON
 
 ## Unavailable models and datasets
 
-`GET /api/v1/models` and the Models page list these as `NOT_AVAILABLE`:
+`GET /api/v1/models` and the model performance tab in Settings list these as `NOT_AVAILABLE`:
 
 - Audio `rawnet2`: architecture and training code exist; no checkpoint in `ml/artifacts/`.
 - Video `efficientnet_b0`, `cnn_lstm`: wrappers exist; no checkpoints in `ml/artifacts/`.

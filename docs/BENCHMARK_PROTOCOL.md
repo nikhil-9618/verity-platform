@@ -179,7 +179,7 @@ Video (`xception` or `efficientnet_b0`, frame-crop manifest from the video adapt
 
 Notes:
 
-- **AASIST** (default audio model) is the official model trained upstream on ASVspoof 2019 LA. This repository does not include AASIST training code. Its thresholds are calibrated on validation data with the evaluation command below (no fine-tuning), and the default audio `cnn_logmel`/`rawnet2` paths are the retrainable baselines.
+- **AASIST** (registered audio model; the deployed audio model is `cnn_logmel`) is the official model trained upstream on ASVspoof 2019 LA. This repository does not include AASIST training code. Its thresholds are calibrated on validation data with the evaluation command below (no fine-tuning), and the default audio `cnn_logmel`/`rawnet2` paths are the retrainable baselines.
 - Training-time test metrics in the model metadata are a training log. The canonical benchmark record is the evaluation record from the next section, produced with the deployed scoring/aggregation code.
 
 ## Evaluation: validation-only calibration and honest test metrics

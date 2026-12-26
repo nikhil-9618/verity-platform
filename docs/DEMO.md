@@ -68,10 +68,12 @@ The verification page also lists session events with timestamps and outcomes. No
 
 ## 7. Other pages
 
-- **History**: all analysis jobs with status, classification, model and links.
-- **Evidence**: stored media and evidence with short-lived signed URLs; links expire and the page requests fresh ones.
-- **Models**: status, thresholds, calibration, local metrics, upstream AASIST results, limitations, unavailable datasets and the separation policy.
-- **Settings**: profile, password change (revokes sessions), delete media, recent audit activity; for admins: role list/change and **Verify audit chain**.
+- **Dashboard**: recent jobs with status, classification and links, plus model status. There is no separate history page.
+- **Model performance**: a tab inside **Settings**. It shows status, thresholds, calibration, local metrics, upstream AASIST results, limitations, unavailable datasets and the separation policy.
+- **Settings**: profile, password change (revokes sessions), delete media, recent audit activity, the model performance tab; for admins: the audit chain check.
+- **Users & audit**: ADMIN only. Lists accounts, changes roles, deactivates accounts, deletes an account (the role must change first), revokes sessions and verifies the audit chain.
+
+There is no evidence page. Evidence images, such as spectrograms, face crops and timelines, are shown inside the audio and video result panels, and stored media opens through short-lived signed links.
 - Deleting media removes the stored file, database record and evidence directory as designed. Retention cleanup can also be run manually: `.venv/bin/python scripts/cleanup_expired.py`.
 
 ## 8. Docker profile (not started in development)

@@ -2,12 +2,16 @@
 
 ## Authentication and sessions
 
-- Passwords are hashed with Argon2id (`time_cost=3`, `memory_cost=65536 KiB`, `parallelism=4`, 32-byte hash, 16-byte salt). The policy requires at least 12 characters with upper case, lower case and a digit.
+- Passwords are hashed with Argon2id (`time_cost=3`, `memory_cost=65536 KiB`, `parallelism=4`, 32-byte hash, 16-byte salt).
+- Strong password rule: at least 12 characters with upper case, lower case and a digit. It is enforced on password change and on the bootstrap admin.
+- The registration schema accepts any password of 7 characters or more and does not call the strong rule. This gap is listed under known gaps below.
 - Login returns a short-lived JWT access token (15 minutes by default). The browser keeps it in memory only.
 - The refresh token is stored in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth` (and `Secure` in production). Refresh tokens are tracked in `refresh_tokens` by `jti`.
 - Refresh rotates the token. Reusing an already rotated/revoked refresh token is rejected and all active refresh tokens for that user are revoked.
 - Logout revokes the refresh token. Password changes and role changes increment `users.token_version`, so existing access and refresh tokens stop working.
-- Emails are normalized (trim + lower case). Duplicate registration returns 409.
+- Sign-in uses a secret code, not an email address. A 4-character code (letters and digits) names the account, and the password of that code completes the sign-in. A code is unique and is stored upper case.
+- Registration takes a full name, a new 4-character code and a password. A code that is already in use returns 409. The account gets an internal placeholder address (`<code>@code.local`), which is not used for login.
+- The code check (`POST /api/v1/auth/code-check`) returns only the account name and role. It never reveals the password, and an unknown, deleted or disabled account returns the same 404.
 - Failed login returns a generic 401. No password hashes or refresh token values are returned in API payloads.
 
 ## Authorization
@@ -67,7 +71,10 @@ Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEAD
 - Docker Compose was not started in the development environment (Docker unavailable). The compose file validates with `docker compose config`, but a full start on a Docker host is still required.
 - TLS certificates in the demo are self-signed. Use a trusted certificate and keep `certs/server.key` secret.
 - Redis has no password in the default Compose network. It is not published to the host, but add `requirepass`/ACL and TLS for multi-host deployments.
+- Registration does not run `validate_password_strength`, so a 7-character password without upper case or a digit is accepted. Fix: call the same check in `code_register`.
+- The live API service has no persistent disk, so uploaded media and evidence are lost on each deploy or restart.
 - Local storage is a filesystem volume. For horizontal scaling or object storage, replace `StorageService` with an S3-compatible driver while keeping the signed-token flow.
 - Rate limit failures fall back to in-memory limiting per process. That is acceptable for local use; in multi-worker production, alert on Redis health.
-- No email delivery, MFA or SSO is implemented. Trusted identity confirmation uses one-time codes and callback attestations entered by the operator; it proves control of the enrolled secret/channel only to the extent that the channel and operator are trustworthy.
+- No MFA or SSO is implemented. Email delivery is optional and is used only to send a verification challenge code; the live site runs with it disabled.
+- Trusted identity confirmation uses one-time codes and callback attestations entered by the operator; it proves control of the enrolled secret/channel only to the extent that the channel and operator are trustworthy.
 - PDF reports contain snapshots and disclaimers; verify the generated PDF text against the on-screen report after any template change.

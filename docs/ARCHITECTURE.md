@@ -102,11 +102,13 @@ No code path combines audio and video outputs. If only one modality is submitted
 | `/video` | Video upload and analysis workspace. |
 | `/realtime` | Consent-gated microphone/camera live monitor with provisional results. |
 | `/verification` | Trusted identities, verification sessions, indicators, recommended actions. |
-| `/history` | Jobs with status/classification and links to results. |
-| `/evidence` | Evidence gallery with short-lived signed URLs. |
 | `/reports`, `/reports/:reportId` | Report list/detail and PDF download. |
-| `/models` | Model status, thresholds, metrics, limitations, unavailable datasets. |
-| `/settings` | Profile, password change, media deletion, audit activity, admin tools, audit chain check. |
+| `/settings` | Profile, password change, media deletion, audit activity, model performance tab, audit chain check. |
+| `/admin` | ADMIN only: users, roles, deactivate, delete, deployment status and audit log. |
+| `/models` | Redirects to `/settings?tab=models`. |
+| `*` | Not found page. |
+
+There are no history or evidence pages. Recent jobs are on the dashboard, and evidence images (spectrograms, face crops, timelines) appear inside the audio and video result panels through short-lived signed links.
 
 ## Design choices
 

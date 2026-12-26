@@ -5,6 +5,12 @@ Scope: authentication, authorization, email delivery, database persistence, admi
 
 This report is step 1 of the work. Code changes start after this report.
 
+> **History note (read first).** This report describes the state of the app before
+> email login was removed. Email login, email registration, email verification on
+> registration, and forgot/reset password no longer exist. Sign-in now uses a
+> 4-character secret code and its password. See `docs/AUTH_DEPLOYMENT.md` for the
+> current routes and behaviour. The findings below stay as a record of that audit.
+
 ## 1. Existing implementation
 
 | Area | What exists now |

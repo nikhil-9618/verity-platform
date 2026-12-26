@@ -8,10 +8,9 @@ It separates what is implemented, tested locally, deployed and verified live.
 | Item | Status |
 | --- | --- |
 | Audit report | Done (`docs/PRODUCTION_AUTH_AUDIT.md`) |
-| Email verification on registration | Implemented, tested locally, browser-verified locally |
-| Forgot and reset password | Implemented, tested locally, browser-verified locally |
-| Resend with rate limits | Implemented, tested locally |
-| Email provider abstraction with Resend adapter | Implemented, tested locally with stubbed HTTP |
+| Email login, email registration, forgot and reset password | **Removed.** Sign-in uses a 4-character secret code and its password |
+| Email verification on registration | **Removed** with the email login routes |
+| Email provider abstraction with Resend adapter | Kept, used only for challenge delivery. Implemented, tested locally with stubbed HTTP |
 | Real email delivery to real inboxes | **Not verified** (no Resend key or verified domain in this environment) |
 | Challenge delivery by email | Implemented, tested locally, UI checked locally |
 | Challenge stored as hash only | Implemented, tested locally |
@@ -58,12 +57,13 @@ Backend:
 - `backend/alembic/versions/0003_account_security.py`
 
 Frontend:
-- `frontend/src/pages/AccountPages.tsx` (verify, pending, forgot, reset)
 - `frontend/src/pages/AdminPage.tsx`
 
 Tests:
-- `tests/api/test_auth_email.py`
+- `tests/api/test_bootstrap_and_challenge.py`
 - `tests/unit/test_email_service.py`
+
+Deleted later, when email login was removed: `frontend/src/pages/AccountPages.tsx` (verify, pending, forgot, reset) and `tests/api/test_auth_email.py`.
 
 ## 3. Files modified
 
@@ -165,7 +165,7 @@ RESEND_API_KEY=<key>
 EMAIL_FROM=<verified sender>
 EMAIL_FROM_NAME=Deepfake Verification Platform
 FRONTEND_BASE_URL=https://varity-deepfake.onrender.com
-REQUIRE_EMAIL_VERIFICATION=true
+REQUIRE_EMAIL_VERIFICATION=false
 COOKIE_SECURE=true
 COOKIE_SAMESITE=none
 CORS_ORIGINS=https://varity-deepfake.onrender.com
@@ -173,6 +173,10 @@ RUN_MIGRATIONS_ON_START=false
 TASK_BACKEND=local
 INFERENCE_RUNTIME=onnx
 ```
+
+The live site currently runs with `EMAIL_PROVIDER` unset (delivery disabled) and
+`REQUIRE_EMAIL_VERIFICATION=false`. Set the Resend values only when challenge
+codes must reach a real inbox.
 
 `COOKIE_SAMESITE=none` is needed because the frontend and API are different
 sites on `onrender.com`. `none` requires `Secure`, which production provides.
@@ -199,19 +203,21 @@ recreate the site in the dashboard instead, add the same rule under
 
 1. Set `BOOTSTRAP_ADMIN_EMAIL` and a strong `BOOTSTRAP_ADMIN_PASSWORD` in Render.
 2. Deploy or restart the API once. The startup log says the account was created.
-3. Sign in with that address and password.
+3. Sign in with the secret code `ADMN` and that password. The bootstrap admin gets `ADMN` when that code is free; the startup log shows the code.
 4. Delete `BOOTSTRAP_ADMIN_PASSWORD` from Render and restart. The account stays.
 5. Later restarts never change the password or role. If the email already belongs
    to a non-admin account, the code does **not** promote it; it logs a warning.
 
 ## 11. Audit events added
 
-`auth.email_verification_requested`, `auth.email_verified`,
-`auth.email_verification_failed`, `auth.password_reset_requested`,
-`auth.password_reset_completed`, `auth.password_reset_failed`,
+`auth.registered`, `auth.login`, `auth.login_failed`, `auth.logout`,
+`auth.refreshed`, `auth.refresh_reuse_detected`, `auth.email_verification_failed`,
 `admin.bootstrap_created`, `admin.account_activated`, `admin.account_deactivated`,
-`security.session_revoked`, `communication.challenge_delivered`,
-`communication.challenge_delivery_failed`.
+`admin.role_changed`, `admin.account_deleted`, `security.session_revoked`,
+`communication.challenge_delivered`, `communication.challenge_delivery_failed`.
+
+Email verification and password reset events are no longer written, because those
+routes were removed with email login.
 
 Existing chain verification remains valid because the hash algorithm did not change.
 
@@ -226,18 +232,19 @@ Existing chain verification remains valid because the hash algorithm did not cha
 - Frontend: `npx tsc --noEmit` passed. `npx vitest run` 42/42 passed.
 - Alembic `0003` applied to a fresh SQLite database: 17 tables, new columns present,
   revision recorded.
-- Browser (local dev server with a local API): registration shows the pending state
-  with an honest "not delivered" message; a verification link works once and fails
-  on reuse; login and reload restore the session; forgot-password shows the generic
-  message; reset works once, rejects the old password and revokes sessions; ANALYST
-  sees the admin page denied; ADMIN sees users, status and audit, and the chain
-  verifies (19 entries); an email-mode challenge shows "email delivery / not
-  delivered" with no code on screen.
+- Browser (local dev server with a local API): registration with a secret code and
+  password creates a session; sign-in uses the code, then the password; reload
+  restores the session; ANALYST sees the admin page denied; ADMIN sees users, status
+  and audit, and the chain verifies; an email-mode challenge shows "email delivery /
+  not delivered" with no code on screen.
+- Live site: checked after each deploy. The code check, two-step sign-in, admin user
+  list, role change, deactivate, delete and the audit log all work. The live site runs
+  PostgreSQL, `INFERENCE_RUNTIME=onnx` with the `cnn_logmel` audio model, email
+  delivery disabled and email verification not required.
 
 ## 13. Remaining limitations
 
-- No live deploy or live verification in this run.
-- No real Resend delivery tested: no key or verified domain was available.
+- No real Resend delivery tested: no key or verified domain was available. Email delivery is disabled on the live site.
 - PostgreSQL was not tested against a server. Only SQLite migrations were run here.
 - Media files are not stored in PostgreSQL. Keep object storage or a persistent disk.
 - Delivery is recorded, but webhook-based bounce and complaint tracking is not implemented.
