@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     S3_REGION: str = "auto"
     S3_ACCESS_KEY_ID: str = ""
     S3_SECRET_ACCESS_KEY: str = ""
+    # Total size of the durable copy (database or bucket). Default 512 MiB, so a
+    # free database cannot fill up silently. Uploads above it are refused.
+    STORAGE_MAX_BYTES: int = 512 * 1024 * 1024
     MODEL_ARTIFACT_ROOT: str = "./ml/artifacts"
     AUDIO_MODEL_ARCH: str = "aasist"
     VIDEO_MODEL_ARCH: str = "xception"
@@ -117,6 +120,9 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = 5
     DB_POOL_TIMEOUT_SECONDS: int = 10
     RUN_MIGRATIONS_ON_START: bool = False
+    # Run the retention cleanup once at startup. The free host has no cron, so
+    # this keeps expired media and stored objects from piling up unnoticed.
+    RUN_RETENTION_ON_START: bool = True
 
     @field_validator("EMAIL_PROVIDER")
     @classmethod

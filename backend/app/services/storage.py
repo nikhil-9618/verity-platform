@@ -29,6 +29,10 @@ class FileTooLarge(StorageError):
     pass
 
 
+class StorageFull(StorageError):
+    pass
+
+
 @dataclass
 class StoredFile:
     stored_name: str
@@ -116,9 +120,10 @@ class DatabaseMirror:
     table and are written back to the local disk when a link is opened.
     """
 
-    def __init__(self, session_factory: Any):
+    def __init__(self, session_factory: Any, limit_bytes: int | None = None):
         self._session_factory = session_factory
         self._ready = False
+        self.limit_bytes = int(limit_bytes if limit_bytes is not None else settings.STORAGE_MAX_BYTES)
 
     @classmethod
     def from_settings(cls) -> "DatabaseMirror | None":
@@ -136,14 +141,68 @@ class DatabaseMirror:
         StorageObject.__table__.create(bind=db.get_bind(), checkfirst=True)
         self._ready = True
 
+    def usage_bytes(self) -> int:
+        from sqlalchemy import func
+
+        from app.models.entities import StorageObject
+
+        with self._session_factory() as db:
+            self._ensure_table(db)
+            return int(db.query(func.coalesce(func.sum(StorageObject.size_bytes), 0)).scalar() or 0)
+
+    def _ensure_room(self, db: Any, key: str, incoming: int) -> None:
+        from sqlalchemy import func
+
+        from app.models.entities import StorageObject
+
+        used = int(db.query(func.coalesce(func.sum(StorageObject.size_bytes), 0)).scalar() or 0)
+        previous = db.get(StorageObject, key)
+        if previous is not None:
+            used -= int(previous.size_bytes or 0)
+        limit = self.limit_bytes
+        if limit > 0 and used + incoming > limit:
+            mib = 1024 * 1024
+            raise StorageFull(
+                f"Durable storage is full: {used // mib} MiB of {limit // mib} MiB used, and this file needs "
+                f"{(incoming + mib - 1) // mib} MiB. Delete old media or raise STORAGE_MAX_BYTES."
+            )
+
     def upload(self, local_path: Path, key: str) -> None:
         from app.models.entities import StorageObject
 
         data = local_path.read_bytes()
         with self._session_factory() as db:
             self._ensure_table(db)
+            self._ensure_room(db, key, len(data))
             db.merge(StorageObject(key=key, size_bytes=len(data), data=data))
             db.commit()
+
+    def prune(self, media_keys: set[str], evidence_prefixes: list[str], db: Any | None = None) -> int:
+        """Delete stored keys that no media record or job refers to anymore."""
+        from app.models.entities import StorageObject
+
+        removed = 0
+        owns_session = db is None
+        session = db or self._session_factory()
+        try:
+            self._ensure_table(session)
+            keys = session.query(StorageObject.key).all()
+            for (key,) in keys:
+                if key.startswith("media/"):
+                    orphan = key not in media_keys
+                elif key.startswith("evidence/"):
+                    orphan = not any(key.startswith(prefix) for prefix in evidence_prefixes)
+                else:
+                    orphan = False
+                if orphan:
+                    session.query(StorageObject).filter(StorageObject.key == key).delete(synchronize_session=False)
+                    removed += 1
+            if removed and owns_session:
+                session.commit()
+        finally:
+            if owns_session:
+                session.close()
+        return removed
 
     def download(self, key: str, local_path: Path) -> bool:
         from app.models.entities import StorageObject
@@ -244,6 +303,9 @@ class StorageService:
         if self.mirror is not None:
             try:
                 self.mirror.upload(target, self.key_for(relative_path))
+            except StorageFull:
+                target.unlink(missing_ok=True)
+                raise
             except Exception as exc:  # noqa: BLE001 - fail loudly: the durable copy is the point
                 target.unlink(missing_ok=True)
                 raise StorageError(f"Remote storage rejected the file: {exc}") from exc
@@ -298,6 +360,13 @@ class StorageService:
                 self.mirror.delete_prefix(f"evidence/{job_ref}/")
         except StorageError:
             return
+
+
+    def prune_orphans(self, media_keys: set[str], evidence_prefixes: list[str], db: Any | None = None) -> int:
+        prune = getattr(self.mirror, "prune", None)
+        if prune is None:
+            return 0
+        return int(prune(media_keys, evidence_prefixes, db))
 
 
 def get_storage() -> StorageService:

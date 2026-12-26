@@ -26,7 +26,7 @@ from app.services.media_validation import (
     validate_signature,
 )
 from app.services.result_serializer import serialize_media
-from app.services.storage import FileTooLarge, StorageError, get_storage
+from app.services.storage import FileTooLarge, StorageError, StorageFull, get_storage
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -127,6 +127,10 @@ def upload_media(
         if stored is not None:
             storage.delete_file(stored.relative_path)
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Upload exceeds the configured size limit") from exc
+    except StorageFull as exc:
+        if stored is not None:
+            storage.delete_file(stored.relative_path)
+        raise HTTPException(status_code=507, detail=str(exc)) from exc
     except (MediaValidationError, StorageError, ValueError) as exc:
         if stored is not None:
             storage.delete_file(stored.relative_path)

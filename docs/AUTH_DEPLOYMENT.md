@@ -173,7 +173,14 @@ RUN_MIGRATIONS_ON_START=false
 TASK_BACKEND=local
 INFERENCE_RUNTIME=onnx
 STORAGE_BACKEND=postgres
+STORAGE_MAX_BYTES=536870912
+RUN_RETENTION_ON_START=true
 ```
+
+`STORAGE_MAX_BYTES` caps the durable copy (512 MiB by default). An upload above it
+returns 507 with a clear message. `RUN_RETENTION_ON_START` runs the retention
+cleanup at startup; it removes expired media, their evidence files, and stored
+objects that no media record or job refers to anymore.
 
 The API service has no persistent disk, so a durable copy is required in
 production. `STORAGE_BACKEND=postgres` keeps media and evidence in the

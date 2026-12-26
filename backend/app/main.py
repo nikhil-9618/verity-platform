@@ -61,6 +61,15 @@ async def lifespan(_app: FastAPI):
         logger.exception("Model registry sync failed; analysis endpoints may report missing models")
     if settings.TASK_BACKEND == "sync":
         logger.warning("TASK_BACKEND=sync: queued analysis jobs require a manual worker call (test mode).")
+    if settings.RUN_RETENTION_ON_START:
+        try:
+            from app.services.retention import expire_old_media
+
+            removed = expire_old_media()
+            if removed:
+                logger.info("Retention removed %s expired media items at startup", removed)
+        except Exception:  # noqa: BLE001 - cleanup must not block startup
+            logger.exception("Retention cleanup failed at startup")
     yield
 
 

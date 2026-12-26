@@ -75,6 +75,8 @@ Compose forces `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEAD
   - `s3`: the same files are copied to S3-compatible storage (Cloudflare R2, Filebase or another provider).
   - `local`: disk only.
 - In both mirror modes a file that is missing after a deploy is restored from the durable copy when someone opens its link, and deletes remove both copies.
+- Size guard: `STORAGE_MAX_BYTES` (default 512 MiB) caps the total durable copy. An upload above it is refused with HTTP 507 and a message that names the used size, the limit and `STORAGE_MAX_BYTES`; the file is removed from the local disk too.
+- The retention job deletes expired media and its evidence, then removes any stored object that no media record or job refers to. It runs at startup (`RUN_RETENTION_ON_START`, default on) and through `scripts/cleanup_expired.py`, so the free database cannot fill up silently.
 - If the remote upload fails, the upload request fails and the local copy is removed, so a file is never accepted without its durable copy. Evidence upload failures are logged; the result stays usable from the local disk.
 - Local storage alone is a filesystem volume. Use `STORAGE_BACKEND=s3` for hosts with a temporary disk.
 - Rate limit failures fall back to in-memory limiting per process. That is acceptable for local use; in multi-worker production, alert on Redis health.

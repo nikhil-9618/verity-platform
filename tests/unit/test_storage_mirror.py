@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.services.storage import DatabaseMirror, S3Mirror, StorageService
+from app.services.storage import DatabaseMirror, S3Mirror, StorageFull, StorageService
 
 
 class FakeS3:
@@ -97,6 +97,52 @@ def test_database_mirror_keeps_a_copy(tmp_path: Path):
     storage.delete_file(stored.relative_path)
     local.unlink(missing_ok=True)
     assert not storage.path_for_read(stored.relative_path).is_file()
+
+
+def test_database_mirror_refuses_uploads_over_the_limit(tmp_path: Path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'db.sqlite'}", future=True)
+    factory = sessionmaker(bind=engine, future=True)
+    storage = StorageService(root=tmp_path / "storage", mirror=DatabaseMirror(factory, limit_bytes=10), use_settings=False)
+
+    storage.save_stream(io.BytesIO(b"12345"), "wav", 1024)
+    with pytest.raises(StorageFull) as error:
+        storage.save_stream(io.BytesIO(b"1234567890"), "wav", 1024)
+    assert "Durable storage is full" in str(error.value)
+    assert "STORAGE_MAX_BYTES" in str(error.value)
+
+    # The refused file must not be left behind on the local disk either.
+    leftovers = [p for p in (tmp_path / "storage" / "media").iterdir() if p.stat().st_size == 10]
+    assert leftovers == []
+
+
+def test_prune_removes_rows_without_a_record(tmp_path: Path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'db.sqlite'}", future=True)
+    factory = sessionmaker(bind=engine, future=True)
+    mirror = DatabaseMirror(factory)
+    storage = StorageService(root=tmp_path / "storage", mirror=mirror, use_settings=False)
+
+    kept = storage.save_stream(io.BytesIO(b"keep"), "wav", 1024)
+    gone = storage.save_stream(io.BytesIO(b"gone"), "wav", 1024)
+    directory, _ = storage.evidence_dir("JOB-0001")
+    (directory / "frame.png").write_bytes(b"png")
+    storage.sync_evidence_dir("JOB-0001")
+    orphan_dir, _ = storage.evidence_dir("JOB-9999")
+    (orphan_dir / "frame.png").write_bytes(b"old")
+    storage.sync_evidence_dir("JOB-9999")
+
+    removed = storage.prune_orphans({kept.relative_path}, ["evidence/JOB-0001/"])
+    assert removed == 2  # the unused media file and the old job's evidence
+    # Only the kept media file and the kept evidence are still stored remotely.
+    assert mirror.usage_bytes() == len(b"keep") + len(b"png")
+
+    # A local file that is gone now cannot come back from the durable copy.
+    for path in (
+        storage.resolve(gone.relative_path),
+        storage.resolve("evidence/JOB-9999/frame.png"),
+    ):
+        path.unlink(missing_ok=True)
+        assert not storage.path_for_read(str(path.relative_to(storage.root))).is_file()
+    assert storage.path_for_read(kept.relative_path).is_file()
 
 
 def test_local_backend_has_no_mirror(tmp_path: Path):
